@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ConvertyBot
  * Description: An intelligent AI-powered sales assistant for WooCommerce that helps visitors discover products, provides personalized recommendations, and generates dynamic discount codes to boost sales.
- * Version: 1.0.14
+ * Version: 1.0.15
  * Author: ConvertyBot, 2wstechnologies Team
  * Author URI: https://convertybot.com
  * License: GPL v2 or later
@@ -41,7 +41,7 @@ function convertybot_php_version_notice() {
 }
 
 // Define plugin constants
-define('CONVERTYBOT_VERSION', '1.0.14');
+define('CONVERTYBOT_VERSION', '1.0.15');
 define('CONVERTYBOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CONVERTYBOT_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CONVERTYBOT_PLUGIN_FILE', __FILE__);
@@ -194,6 +194,7 @@ class ConvertyBotChatbot {
             'auto_open' => false,
             'show_on_pages' => array('shop', 'product', 'cart'),
             'engagement_tracking' => true,
+            'show_cookie_consent' => false, // Disable by default (tracking with implied consent)
             'setup_completed' => false,
             'last_sync' => null,
             'total_products' => 0,

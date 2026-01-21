@@ -46,6 +46,11 @@ class ConvertyBot_Consent_Banner {
     }
 
     public function enqueue_assets() {
+        // Skip if banner is disabled in settings
+        if (!$this->is_banner_enabled()) {
+            return;
+        }
+
         // Skip if consent already given
         if ($this->has_consent_cookie()) {
             return;
@@ -76,6 +81,11 @@ class ConvertyBot_Consent_Banner {
     }
 
     public function render_consent_banner() {
+        // Skip if banner is disabled in settings
+        if (!$this->is_banner_enabled()) {
+            return;
+        }
+
         // Skip if consent already given
         if ($this->has_consent_cookie()) {
             return;
@@ -254,7 +264,39 @@ class ConvertyBot_Consent_Banner {
         return isset($_COOKIE['convertybot_consent']);
     }
 
+    /**
+     * Check if the cookie consent banner should be displayed
+     * @return bool
+     */
+    private function is_banner_enabled() {
+        $options = get_option('convertybot_options', array());
+        return isset($options['show_cookie_consent']) && $options['show_cookie_consent'] === true;
+    }
+
+    /**
+     * Check if consent should be implied (banner disabled = automatic consent)
+     * @return bool
+     */
+    public function is_implied_consent() {
+        return !$this->is_banner_enabled();
+    }
+
     private function get_consent_data() {
+        // If banner is disabled, return implied consent (all tracking allowed)
+        if ($this->is_implied_consent()) {
+            return array(
+                'essential' => true,
+                'functional' => true,
+                'analytics' => true,
+                'marketing' => true,
+                'personalization' => true,
+                'advertising' => false, // Keep advertising off by default
+                'timestamp' => gmdate('Y-m-d\TH:i:s\Z'),
+                'version' => '1.0.0',
+                'implied' => true // Flag to indicate this is implied consent
+            );
+        }
+
         if (isset($_COOKIE['convertybot_consent'])) {
             return json_decode(sanitize_text_field(wp_unslash($_COOKIE['convertybot_consent'])), true);
         }

@@ -189,7 +189,7 @@ jQuery(document).ready(function($) {
         });
         
         // Add event handlers for toggle changes to provide immediate feedback
-        $('#chatbot_enabled, #auto_open, #engagement_tracking, #sound_enabled, #show_timestamps, #show_typing_indicator, #conversation_persistence, #emoji_reactions, #show_online_status, #response_suggestions').on('change', function() {
+        $('#chatbot_enabled, #auto_open, #engagement_tracking, #show_cookie_consent, #sound_enabled, #show_timestamps, #show_typing_indicator, #conversation_persistence, #emoji_reactions, #show_online_status, #response_suggestions').on('change', function() {
             updateToggleStates();
         });
         

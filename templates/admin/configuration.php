@@ -95,6 +95,25 @@ $options = get_option('convertybot_options', array());
                         <p class="description"><?php esc_html_e('Track user interactions and engagement for analytics.', 'convertybot'); ?></p>
                     </td>
                 </tr>
+
+                <tr>
+                    <th scope="row">
+                        <label for="show_cookie_consent"><?php esc_html_e('Show Cookie Consent Banner', 'convertybot'); ?></label>
+                    </th>
+                    <td>
+                        <label class="switch">
+                            <input type="checkbox" id="show_cookie_consent" name="show_cookie_consent" value="1" <?php checked($options['show_cookie_consent'] ?? false); ?>>
+                            <span class="slider"></span>
+                        </label>
+                        <p class="description">
+                            <?php esc_html_e('Display ConvertyBot\'s cookie consent banner to visitors. Disable this if your store already has a cookie consent plugin.', 'convertybot'); ?>
+                            <br>
+                            <strong><?php esc_html_e('When disabled:', 'convertybot'); ?></strong> <?php esc_html_e('Tracking starts automatically (implied consent).', 'convertybot'); ?>
+                            <br>
+                            <strong><?php esc_html_e('When enabled:', 'convertybot'); ?></strong> <?php esc_html_e('Tracking waits for visitor consent via the banner.', 'convertybot'); ?>
+                        </p>
+                    </td>
+                </tr>
             </table>
         </div>
 

@@ -176,8 +176,8 @@ class ConvertyBot_Admin {
 
         // Boolean options
         $boolean_keys = array(
-            'chatbot_enabled', 'auto_open', 'engagement_tracking', 'sound_enabled',
-            'show_timestamps', 'show_typing_indicator', 'conversation_persistence',
+            'chatbot_enabled', 'auto_open', 'engagement_tracking', 'show_cookie_consent',
+            'sound_enabled', 'show_timestamps', 'show_typing_indicator', 'conversation_persistence',
             'emoji_reactions', 'show_online_status', 'response_suggestions'
         );
 
@@ -2078,9 +2078,11 @@ class ConvertyBot_Admin {
                 $options['show_on_pages'] = is_array($raw_pages) ? array_map('sanitize_text_field', $raw_pages) : array();
             }
 
-            if (isset($_POST['engagement_tracking'])) {
-                $options['engagement_tracking'] = (bool) $_POST['engagement_tracking'];
-            }
+            // Handle engagement_tracking checkbox (presence means true, absence means false)
+            $options['engagement_tracking'] = isset($_POST['engagement_tracking']) && $_POST['engagement_tracking'] === '1';
+
+            // Handle show_cookie_consent option (checkbox - presence means true)
+            $options['show_cookie_consent'] = isset($_POST['show_cookie_consent']) && $_POST['show_cookie_consent'] === '1';
 
             // Save options
             $updated = update_option('convertybot_options', $options);

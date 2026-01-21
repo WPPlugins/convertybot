@@ -193,7 +193,7 @@ Yes, ConvertyBot is designed specifically for WooCommerce stores. You need WooCo
 
 = Is there a free version? =
 
-Absolutely! The free plan includes 100 conversations per month, forever free. Perfect for testing or small stores.
+Absolutely! The free plan includes 50 conversations per month, forever free. Perfect for testing or small stores.
 
 = Do I need technical skills to set it up? =
 

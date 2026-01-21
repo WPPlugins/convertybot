@@ -11,6 +11,7 @@
     const API_URL = config.apiUrl || '';
     const API_KEY = config.apiKey || '';
     const SHOP_DOMAIN = config.shopDomain || '';
+    const NONCE = config.nonce || '';
 
     // Configuration validation
     const MAX_RETRIES = 3;
@@ -199,13 +200,17 @@
 
         const params = buildDateParams();
 
+        // Debug: log NONCE value
+        console.log('[Overview] NONCE value:', NONCE, 'Config:', config);
+
         activeRequests.overview = $.ajax({
             url: ajaxurl,
             method: 'GET',
             timeout: REQUEST_TIMEOUT,
             data: {
                 action: 'convertybot_get_engagement_overview',
-                ...params
+                ...params,
+                nonce: NONCE  // Put nonce LAST to prevent override
             },
             success: function(response) {
                 activeRequests.overview = null;
@@ -275,10 +280,11 @@
             paged: currentFilters.page, // Use 'paged' instead of 'page' to avoid WordPress conflict
             limit: currentFilters.limit,
             ...params,
-            ...engagementParams
+            ...engagementParams,
+            nonce: NONCE  // Put nonce LAST to prevent override
         };
 
-        console.log('[Sessions] Request data:', requestData);
+        console.log('[Sessions] Request data:', requestData, 'NONCE:', NONCE);
 
         activeRequests.sessions = $.ajax({
             url: ajaxurl,
@@ -629,6 +635,7 @@
             timeout: REQUEST_TIMEOUT,
             data: {
                 action: 'convertybot_get_session_journey',
+                nonce: NONCE,
                 sessionId: sessionId
             },
             success: function(response) {

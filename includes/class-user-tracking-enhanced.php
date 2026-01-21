@@ -176,15 +176,21 @@ class ConvertyBot_User_Tracking_Enhanced {
     
     // Session Management
     public function handle_create_session() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
             return;
         }
-        
+
         $session_data = $this->sanitize_session_data($_POST);
         $response = $this->create_tracking_session($session_data);
-        
+
         if ($response) {
             wp_send_json_success($response);
         } else {
@@ -218,6 +224,12 @@ class ConvertyBot_User_Tracking_Enhanced {
     
     // Event Tracking
     public function handle_track_events_batch() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
@@ -259,6 +271,12 @@ class ConvertyBot_User_Tracking_Enhanced {
     
     // Product Interaction Tracking
     public function handle_track_product_interaction() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
@@ -299,6 +317,12 @@ class ConvertyBot_User_Tracking_Enhanced {
     
     // Conversion Tracking
     public function handle_track_conversion() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
@@ -382,6 +406,12 @@ class ConvertyBot_User_Tracking_Enhanced {
     
     // Real-time Tracking
     public function handle_realtime_start() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
@@ -399,6 +429,12 @@ class ConvertyBot_User_Tracking_Enhanced {
     }
     
     public function handle_session_end() {
+        // Check if tracking is enabled
+        if (!$this->is_tracking_enabled()) {
+            wp_send_json_error(esc_html__('Tracking is disabled', 'convertybot'));
+            return;
+        }
+
         // Verify nonce for security - phpcs:ignore WordPress.Security.NonceVerification.Missing
         if (!check_ajax_referer('convertybot_tracking', 'nonce', false)) {
             wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
@@ -534,7 +570,10 @@ class ConvertyBot_User_Tracking_Enhanced {
     }
     
     private function is_tracking_enabled() {
-        return $this->tracking_enabled && get_option('convertybot_tracking_enabled', true);
+        // Check the engagement_tracking option from convertybot_options
+        $options = get_option('convertybot_options', array());
+        $engagement_tracking = isset($options['engagement_tracking']) ? $options['engagement_tracking'] : true;
+        return $this->tracking_enabled && $engagement_tracking;
     }
     
     private function check_privacy_compliance() {
@@ -730,20 +769,62 @@ class ConvertyBot_User_Tracking_Enhanced {
     }
     
     // Privacy Consent Methods
+
+    /**
+     * Check if cookie consent banner is enabled
+     * When disabled, we use implied consent for tracking
+     */
+    private function is_consent_banner_enabled() {
+        $options = get_option('convertybot_options', array());
+        return isset($options['show_cookie_consent']) && $options['show_cookie_consent'] === true;
+    }
+
     private function has_user_consent() {
-        return get_user_meta(get_current_user_id(), 'convertybot_consent', true) === 'yes';
-    }
-    
-    private function has_functional_consent() {
-        return get_user_meta(get_current_user_id(), 'convertybot_functional_consent', true) !== 'no';
-    }
-    
-    private function has_analytics_consent() {
-        // For guests, allow tracking by default (they can opt-out via DNT)
-        if (!is_user_logged_in()) {
+        // If banner is disabled, use implied consent
+        if (!$this->is_consent_banner_enabled()) {
             return true;
         }
-        // For logged-in users, check their consent preference (default to yes)
+
+        // Check cookie first (for guests)
+        if (isset($_COOKIE['convertybot_consent'])) {
+            $consent_data = json_decode(sanitize_text_field(wp_unslash($_COOKIE['convertybot_consent'])), true);
+            if (is_array($consent_data) && !empty($consent_data)) {
+                return true; // They made a choice
+            }
+        }
+
+        // For logged-in users, check user meta
+        return get_user_meta(get_current_user_id(), 'convertybot_consent', true) === 'yes';
+    }
+
+    private function has_functional_consent() {
+        // If banner is disabled, use implied consent
+        if (!$this->is_consent_banner_enabled()) {
+            return true;
+        }
+        return get_user_meta(get_current_user_id(), 'convertybot_functional_consent', true) !== 'no';
+    }
+
+    private function has_analytics_consent() {
+        // If banner is disabled, use implied consent (automatic tracking)
+        if (!$this->is_consent_banner_enabled()) {
+            return true;
+        }
+
+        // Check cookie consent first (for guests)
+        if (isset($_COOKIE['convertybot_consent'])) {
+            $consent_data = json_decode(sanitize_text_field(wp_unslash($_COOKIE['convertybot_consent'])), true);
+            if (is_array($consent_data) && isset($consent_data['analytics'])) {
+                return $consent_data['analytics'] === true;
+            }
+        }
+
+        // For guests without cookie, deny tracking when banner is enabled but not yet accepted
+        if (!is_user_logged_in()) {
+            return false; // Must accept banner first
+        }
+
+        // For logged-in users, check their consent preference
         $consent = get_user_meta(get_current_user_id(), 'convertybot_analytics_consent', true);
         return empty($consent) || $consent === 'yes';
     }
