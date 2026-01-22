@@ -622,14 +622,14 @@
                         }
                     </div>
                     <div class="message-content">
-                        <div class="message-bubble">${this.escapeHtml(message)}</div>
+                        <div class="message-bubble">${type === 'bot' ? this.formatMarkdown(message) : this.escapeHtml(message)}</div>
                         ${convertyBotConfig.showTimestamps ? `<div class="message-time">${timestamp}</div>` : ''}
                     </div>
                 </div>
             `;
-            
+
             messagesContainer.append(messageHtml);
-            
+
             // Add message to history and save session
             const historyItem = {
                 content: this.sanitizeMessageContent(message),
@@ -712,16 +712,22 @@
                 productsHtml += `
                     <div class="ai-product-card-inline">
                         <div class="product-inline-content">
-                            ${product.image ? `<img src="${product.image}" alt="${this.escapeHtml(product.name)}" class="product-inline-image" loading="lazy" />` : '<div class="product-inline-image no-image">Pas d\'image</div>'}
+                            <div class="product-inline-header">
+                                ${product.image ? `<img src="${product.image}" alt="${this.escapeHtml(product.name)}" class="product-inline-image" loading="lazy" />` : '<div class="product-inline-image no-image">📦</div>'}
+                                <div class="product-inline-title">
+                                    <h5>${this.escapeHtml(product.name)}</h5>
+                                </div>
+                            </div>
                             <div class="product-inline-details">
-                                <h5>${this.escapeHtml(product.name)}</h5>
                                 ${product.rating ? `
                                     <div class="product-inline-rating">
                                         <span class="stars">${'★'.repeat(Math.round(product.rating))}${'☆'.repeat(5 - Math.round(product.rating))}</span>
-                                        ${product.reviewCount ? `<span class="reviews">(${product.reviewCount} avis)</span>` : '<span class="reviews">(0 avis)</span>'}
+                                        ${product.reviewCount ? `<span class="reviews">(${product.reviewCount} avis)</span>` : '<span class="reviews">(Pas encore d\'avis)</span>'}
                                     </div>
-                                ` : '<div class="product-inline-rating"><span class="stars">★★★★☆</span> <span class="reviews">(Pas encore d\'avis)</span></div>'}
-                                ${product.shortDescription || product.description ? `<p class="product-inline-description">${this.escapeHtml(product.shortDescription || product.description)}</p>` : '<p class="product-inline-description">Excellent produit recommandé pour vous</p>'}
+                                ` : '<div class="product-inline-rating"><span class="stars">★★★★☆</span><span class="reviews">(Pas encore d\'avis)</span></div>'}
+                                ${product.shortDescription || product.description ? `<p class="product-inline-description">${this.escapeHtml(product.shortDescription || product.description)}</p>` : ''}
+                            </div>
+                            <div class="product-inline-footer">
                                 <div class="product-inline-price">${product.price_html || product.price || 'Prix sur demande'}</div>
                                 <a href="${product.url || '#'}" class="product-inline-link" target="_blank" rel="noopener noreferrer">
                                     ${convertyBotConfig.viewProductText || 'Voir le produit'}
@@ -1017,6 +1023,69 @@
                 "'": '&#039;'
             };
             return text.replace(/[&<>"']/g, m => map[m]);
+        },
+
+        // Format markdown to HTML (safe - escapes HTML first, then converts markdown)
+        formatMarkdown: function(text) {
+            if (!text) return '';
+
+            // First escape HTML to prevent XSS
+            let formatted = this.escapeHtml(text);
+
+            // Convert markdown to HTML (order matters!)
+
+            // 1. Bold: **text** or __text__ (must be before italic)
+            formatted = formatted.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
+            formatted = formatted.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
+
+            // 2. Italic: *text* or _text_ (simple version, browser compatible)
+            // Only match single * or _ that are not part of ** or __
+            formatted = formatted.replace(/(?:^|[^*])\*([^*\n]+?)\*(?:[^*]|$)/g, function(match, content) {
+                // Preserve the characters before and after if they exist
+                const before = match.charAt(0) === '*' ? '' : match.charAt(0);
+                const after = match.charAt(match.length - 1) === '*' ? '' : match.charAt(match.length - 1);
+                return before + '<em>' + content + '</em>' + after;
+            });
+
+            // 3. Inline code: `code`
+            formatted = formatted.replace(/`([^`]+?)`/g, '<code>$1</code>');
+
+            // 4. Bullet lists: lines starting with - or * (before line breaks conversion)
+            // Split by newlines, process, then rejoin
+            const lines = formatted.split('\n');
+            let inList = false;
+            const processedLines = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const listMatch = line.match(/^[\-\*]\s+(.+)$/);
+
+                if (listMatch) {
+                    if (!inList) {
+                        processedLines.push('<ul>');
+                        inList = true;
+                    }
+                    processedLines.push('<li>' + listMatch[1] + '</li>');
+                } else {
+                    if (inList) {
+                        processedLines.push('</ul>');
+                        inList = false;
+                    }
+                    processedLines.push(line);
+                }
+            }
+
+            if (inList) {
+                processedLines.push('</ul>');
+            }
+
+            formatted = processedLines.join('\n');
+
+            // 5. Line breaks: \n to <br> (but not inside lists)
+            formatted = formatted.replace(/\n(?!<\/?[uo]l|<\/?li)/g, '<br>');
+            formatted = formatted.replace(/\n/g, '');
+
+            return formatted;
         },
 
         // Encryption utilities
@@ -1328,7 +1397,7 @@
                         }
                     </div>
                     <div class="message-content">
-                        <div class="message-bubble">${this.escapeHtml(message.content)}</div>
+                        <div class="message-bubble">${message.type === 'bot' ? this.formatMarkdown(message.content) : this.escapeHtml(message.content)}</div>
                         ${convertyBotConfig.showTimestamps ? `<div class="message-time">${message.timestamp}</div>` : ''}
                     </div>
                 </div>
