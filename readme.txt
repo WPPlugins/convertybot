@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 1.0.16
+Stable tag: 1.0.26
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,72 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 
 == Changelog ==
 
+= 1.0.26 =
+* FIXED: Chat window not closing when minimize button clicked
+* FIXED: Removed CSS rule that was preventing chat from hiding (display: flex !important)
+* IMPROVED: Chat visibility now properly controlled by .convertybot-visible class
+
+= 1.0.25 =
+* FIXED: Page load performance issues caused by aggressive JavaScript
+* REMOVED: MutationObserver and multiple timeout watchers that slowed page load
+* SIMPLIFIED: Button show/hide logic using standard jQuery methods
+
+= 1.0.24 =
+* FIXED: Chat button visibility improvements
+* ADDED: Global function for button hiding
+
+= 1.0.23 =
+* FIXED: Mobile font size (10px) for chat messages now properly applied
+* FIXED: Mobile avatar positioning (bot: left -10px, user: right -11px)
+* IMPROVED: CSS specificity for mobile styles in chatbot-improvements.css
+
+= 1.0.22 =
+* ADDED: Inline styles in PHP template for mobile responsiveness
+* IMPROVED: Button hiding mechanism
+
+= 1.0.21 =
+* IMPROVED: Mobile responsive design - smaller, more compact chat interface
+* FIXED: Message text size reduced to 12px for better mobile readability
+* FIXED: Suggestion chips font size optimized for mobile (10px)
+* FIXED: Chat button visibility issue on initial page load with auto-open
+* FIXED: Cookie consent banner button text overflow on mobile
+* IMPROVED: Better user experience on small screens
+
+= 1.0.20 =
+* FIXED: Auto-scroll now scrolls to the START of bot messages (not the end)
+* FIXED: Currency format display (EUR120 now shows as 120,00 €)
+* IMPROVED: Price formatting with proper locale support
+* FIXED: Suggestion chips no longer require horizontal scroll on mobile
+* IMPROVED: Cookie consent banner mobile layout
+
+= 1.0.19 =
+* IMPROVED: Mobile responsive chat window - positioned in bottom-right corner
+* IMPROVED: Products modal with margins and centered layout on mobile
+* IMPROVED: Cookie consent banner compact design for mobile
+* FIXED: Chat window no longer covers full screen on mobile devices
+* REDUCED: All mobile element sizes for better UX
+
+= 1.0.18 =
+* FIXED: Message formatting preserved after page navigation
+* FIXED: Bot message HTML/CSS formatting no longer lost on reload
+* FIXED: Newline characters preserved in sanitizeMessageContent()
+
+= 1.0.17 =
+* FIXED: Sender name in support emails
+* FIXED: Last occurrence of old plugin name updated to ConvertyBot
+* IMPROVED: Brand consistency across all plugin files
+
+= 1.0.16 =
+* NEW: Tax inclusion in payment sessions
+* FIXED: Deleted customer ID handling for subscription retry
+* FIXED: Z-index problems in modals for plugin interfaces
+* ADDED: Confirmation dialogs before subscription upgrade/downgrade
+
+= 1.0.15 =
+* NEW: Usage tracking for monthly conversations and API calls
+* IMPROVED: Plugin ready for marketplace submission
+* FIXED: Various UI/UX improvements
+
 = 1.0.14 =
 * Full WordPress Plugin Check compliance
 * Added proper output escaping for all template files
@@ -292,6 +358,18 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 * More AI models
 
 == Upgrade Notice ==
+
+= 1.0.26 =
+Critical fix - Chat window can now be properly closed/minimized. Also fixes mobile font sizes and avatar positioning.
+
+= 1.0.21 =
+Mobile experience update - Significantly improved mobile responsive design with smaller, more compact chat interface. Recommended for all users with mobile visitors.
+
+= 1.0.20 =
+UX improvements - Better auto-scroll behavior and proper currency formatting. Recommended update.
+
+= 1.0.19 =
+Major mobile responsive update - Chat window and modals now properly sized for mobile devices.
 
 = 1.0.14 =
 WordPress Plugin Check compliance update - Recommended for all users. Includes security improvements and internationalization enhancements.

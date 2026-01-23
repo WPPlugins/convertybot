@@ -67,6 +67,16 @@
             // ✅ FIXED: Re-enabled session caching now that language bug is resolved
             const hasExistingSession = this.loadSession();
 
+            // Handle autoOpen setting
+            if (convertyBotConfig.autoOpen) {
+                $('#convertybot-widget').attr('data-chat-open', 'true');
+                $('#convertybot-chat-button').addClass('convertybot-hidden').hide();
+                $('#convertybot-chat-window').addClass('convertybot-visible').css('display', 'flex');
+                this.isOpen = true;
+            } else {
+                $('#convertybot-chat-button').show();
+            }
+
             // Show the widget
             $('#convertybot-widget').show();
 
@@ -77,15 +87,16 @@
             if (!hasExistingSession && !this.sessionId) {
                 this.createNewLocalSession();
             }
-            
+
             // Bind events
             this.bindEvents();
-            
-            // Auto-open if configured
+
+            // Auto-open: focus input after a short delay (chat is already open)
             if (convertyBotConfig.autoOpen) {
                 setTimeout(() => {
-                    this.openChat();
-                }, 2000);
+                    $('#convertybot-message-input').focus();
+                    this.trackEvent('chat_opened');
+                }, 500);
             }
 
             // ✅ CRITICAL: Check if guest needs migration to logged-in user
@@ -382,14 +393,18 @@
         // Open chat window
         openChat: function() {
             console.log('Opening chat...');
+            const widget = $('#convertybot-widget');
             const chatWindow = $('#convertybot-chat-window');
             const chatButton = $('#convertybot-chat-button');
 
-            // Use both class and direct style for reliability
-            chatWindow.removeClass('convertybot-hidden').addClass('convertybot-visible');
-            chatWindow.css('display', 'flex');
-            chatButton.addClass('convertybot-hidden').removeClass('convertybot-visible');
-            chatButton.css('display', 'none');
+            // Set data attribute for CSS targeting
+            widget.attr('data-chat-open', 'true');
+
+            // Show chat window
+            chatWindow.addClass('convertybot-visible').css('display', 'flex');
+
+            // Hide button
+            chatButton.addClass('convertybot-hidden').hide();
 
             this.isOpen = true;
 
@@ -400,20 +415,23 @@
 
             // Track event
             this.trackEvent('chat_opened');
-            console.log('Chat opened, button hidden');
         },
 
         // Close chat window
         closeChat: function() {
             console.log('Closing chat...');
+            const widget = $('#convertybot-widget');
             const chatWindow = $('#convertybot-chat-window');
             const chatButton = $('#convertybot-chat-button');
 
-            // Use both class and direct style for reliability
-            chatWindow.addClass('convertybot-hidden').removeClass('convertybot-visible');
-            chatWindow.css('display', 'none');
-            chatButton.removeClass('convertybot-hidden').addClass('convertybot-visible');
-            chatButton.css('display', 'flex');
+            // Remove data attribute
+            widget.attr('data-chat-open', 'false');
+
+            // Hide chat window
+            chatWindow.removeClass('convertybot-visible').css('display', 'none');
+
+            // Show button
+            chatButton.removeClass('convertybot-hidden').show();
 
             this.isOpen = false;
 
@@ -650,9 +668,17 @@
 
             this.messageHistory.push(historyItem);
             this.saveSession();
-            
-            // Scroll to bottom
-            messagesContainer.scrollTop(messagesContainer[0].scrollHeight);
+
+            // Scroll behavior: for bot messages, scroll to the START of the message so user can read from beginning
+            const lastAddedMessage = messagesContainer.find('.convertybot-message').last();
+            if (type === 'bot' && lastAddedMessage.length) {
+                // Scroll to the top of the new bot message
+                const messageTop = lastAddedMessage[0].offsetTop - 10; // 10px padding
+                messagesContainer.scrollTop(messageTop);
+            } else {
+                // For user messages, scroll to bottom as usual
+                messagesContainer.scrollTop(messagesContainer[0].scrollHeight);
+            }
             
             // Play sound if enabled
             if (convertyBotConfig.soundEnabled && type === 'bot') {
@@ -728,7 +754,7 @@
                                 ${product.shortDescription || product.description ? `<p class="product-inline-description">${this.escapeHtml(product.shortDescription || product.description)}</p>` : ''}
                             </div>
                             <div class="product-inline-footer">
-                                <div class="product-inline-price">${product.price_html || product.price || 'Prix sur demande'}</div>
+                                <div class="product-inline-price">${product.price_html || this.formatPrice(product.price)}</div>
                                 <a href="${product.url || '#'}" class="product-inline-link" target="_blank" rel="noopener noreferrer">
                                     ${convertyBotConfig.viewProductText || 'Voir le produit'}
                                 </a>
@@ -759,13 +785,17 @@
             
             // Append products HTML INSIDE the message bubble
             messageBubble.append(productsHtml);
-            
+
             // Hide the separate products container
             $('#convertybot-products').hide();
-            
-            // Scroll to show new content
+
+            // Scroll to the START of the bot message so user can read from beginning
             const messagesContainer = $('#convertybot-chat-messages');
-            messagesContainer.scrollTop(messagesContainer[0].scrollHeight);
+            const lastBotMsg = messagesContainer.find('.convertybot-message.bot').last();
+            if (lastBotMsg.length) {
+                const messageTop = lastBotMsg[0].offsetTop - 10; // 10px padding
+                messagesContainer.scrollTop(messageTop);
+            }
         },
         
         // Show all products in modal
@@ -796,7 +826,7 @@
                                     ${product.reviewCount ? `<span class="reviews">(${product.reviewCount} avis)</span>` : '<span class="reviews">(0 avis)</span>'}
                                 </div>
                             ` : '<div class="product-rating"><span class="stars">★★★★☆</span> <span class="reviews">(Pas encore d\'avis)</span></div>'}
-                            <div class="price">${product.price_html || product.price || 'Prix sur demande'}</div>
+                            <div class="price">${product.price_html || this.formatPrice(product.price)}</div>
                             <div class="product-description">${product.shortDescription || product.description ? this.escapeHtml(product.shortDescription || product.description) : 'Excellent produit recommandé pour vous'}</div>
                             <div class="product-actions">
                                 <a href="${product.url || '#'}" target="_blank" rel="noopener noreferrer" class="btn-view-product-modal">
@@ -1025,67 +1055,101 @@
             return text.replace(/[&<>"']/g, m => map[m]);
         },
 
-        // Format markdown to HTML (safe - escapes HTML first, then converts markdown)
-        formatMarkdown: function(text) {
-            if (!text) return '';
+        // Format price with currency symbol (fix EUR120 -> 120,00 €)
+        formatPrice: function(priceData) {
+            // If already HTML formatted (from WooCommerce), use it
+            if (typeof priceData === 'string' && (priceData.includes('<span') || priceData.includes('€') || priceData.includes('$'))) {
+                return priceData;
+            }
 
-            // First escape HTML to prevent XSS
-            let formatted = this.escapeHtml(text);
+            // Extract numeric value from string like "EUR120" or "120" or "120.00"
+            let numericPrice = priceData;
+            if (typeof priceData === 'string') {
+                // Remove currency codes (EUR, USD, etc.) and extract number
+                numericPrice = priceData.replace(/[A-Z]{3}/gi, '').replace(/[^\d.,]/g, '').trim();
+            }
 
-            // Convert markdown to HTML (order matters!)
+            // Parse the number
+            const price = parseFloat(numericPrice);
+            if (isNaN(price)) {
+                return priceData || 'Prix sur demande';
+            }
 
-            // 1. Bold: **text** or __text__ (must be before italic)
-            formatted = formatted.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
-            formatted = formatted.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
-
-            // 2. Italic: *text* or _text_ (simple version, browser compatible)
-            // Only match single * or _ that are not part of ** or __
-            formatted = formatted.replace(/(?:^|[^*])\*([^*\n]+?)\*(?:[^*]|$)/g, function(match, content) {
-                // Preserve the characters before and after if they exist
-                const before = match.charAt(0) === '*' ? '' : match.charAt(0);
-                const after = match.charAt(match.length - 1) === '*' ? '' : match.charAt(match.length - 1);
-                return before + '<em>' + content + '</em>' + after;
+            // Format with locale (French style: 120,00 €)
+            const currencySymbol = convertyBotConfig.currencySymbol || '€';
+            const formattedNumber = price.toLocaleString('fr-FR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
             });
 
-            // 3. Inline code: `code`
-            formatted = formatted.replace(/`([^`]+?)`/g, '<code>$1</code>');
+            // Return price with symbol after (European style)
+            return `${formattedNumber} ${currencySymbol}`;
+        },
 
-            // 4. Bullet lists: lines starting with - or * (before line breaks conversion)
-            // Split by newlines, process, then rejoin
-            const lines = formatted.split('\n');
-            let inList = false;
-            const processedLines = [];
-
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                const listMatch = line.match(/^[\-\*]\s+(.+)$/);
-
-                if (listMatch) {
-                    if (!inList) {
-                        processedLines.push('<ul>');
-                        inList = true;
-                    }
-                    processedLines.push('<li>' + listMatch[1] + '</li>');
-                } else {
-                    if (inList) {
-                        processedLines.push('</ul>');
-                        inList = false;
-                    }
-                    processedLines.push(line);
+        // Format markdown to HTML (safe - escapes HTML first, then converts markdown)
+        formatMarkdown: function(text) {
+            try {
+                if (!text) return '';
+                if (typeof text !== 'string') {
+                    text = String(text);
                 }
+
+                // First escape HTML to prevent XSS
+                let formatted = this.escapeHtml(text);
+
+                // Convert markdown to HTML (order matters!)
+
+                // 1. Bold: **text** or __text__ (must be before italic)
+                formatted = formatted.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
+                formatted = formatted.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
+
+                // 2. Italic: *text* (after bold conversion, remaining single * are italic)
+                // Since ** is already converted to <strong>, remaining *text* patterns are italic
+                formatted = formatted.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+
+                // 3. Inline code: `code`
+                formatted = formatted.replace(/`([^`]+?)`/g, '<code>$1</code>');
+
+                // 4. Bullet lists: lines starting with - or * (before line breaks conversion)
+                const lines = formatted.split('\n');
+                let inList = false;
+                const processedLines = [];
+
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+                    const listMatch = line.match(/^[\-\*]\s+(.+)$/);
+
+                    if (listMatch) {
+                        if (!inList) {
+                            processedLines.push('<ul>');
+                            inList = true;
+                        }
+                        processedLines.push('<li>' + listMatch[1] + '</li>');
+                    } else {
+                        if (inList) {
+                            processedLines.push('</ul>');
+                            inList = false;
+                        }
+                        processedLines.push(line);
+                    }
+                }
+
+                if (inList) {
+                    processedLines.push('</ul>');
+                }
+
+                formatted = processedLines.join('\n');
+
+                // 5. Line breaks: \n to <br> (but not inside lists)
+                formatted = formatted.replace(/\n(?!<\/?[uo]l|<\/?li)/g, '<br>');
+                formatted = formatted.replace(/\n/g, '');
+
+                return formatted;
+            } catch (error) {
+                console.error('formatMarkdown error:', error);
+                // Fallback: just escape HTML and convert newlines
+                return this.escapeHtml(text).replace(/\n/g, '<br>');
             }
-
-            if (inList) {
-                processedLines.push('</ul>');
-            }
-
-            formatted = processedLines.join('\n');
-
-            // 5. Line breaks: \n to <br> (but not inside lists)
-            formatted = formatted.replace(/\n(?!<\/?[uo]l|<\/?li)/g, '<br>');
-            formatted = formatted.replace(/\n/g, '');
-
-            return formatted;
         },
 
         // Encryption utilities
@@ -1251,11 +1315,14 @@
                 return String(content);
             }
 
-            // Remove or replace problematic characters
+            // Remove problematic control characters BUT PRESERVE newlines (\n = \u000A) and tabs (\t = \u0009)
+            // Control chars: \u0000-\u0008, \u000B-\u000C, \u000E-\u001F, \u007F-\u009F
             return content
-                .replace(/[\u0000-\u001F\u007F-\u009F]/g, '') // Remove control characters
-                .replace(/\u2028/g, ' ') // Replace line separator
-                .replace(/\u2029/g, ' ') // Replace paragraph separator
+                .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '') // Remove control chars except \t, \n, \r
+                .replace(/\r\n/g, '\n') // Normalize Windows line endings
+                .replace(/\r/g, '\n')   // Normalize old Mac line endings
+                .replace(/\u2028/g, '\n') // Replace line separator with newline
+                .replace(/\u2029/g, '\n\n') // Replace paragraph separator with double newline
                 .trim();
         },
 

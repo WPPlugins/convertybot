@@ -288,55 +288,159 @@
     display: none;
 }
 
-/* Mobile Responsive */
+/* Mobile Responsive - NOT full screen */
 @media (max-width: 640px) {
+    .ai-consent-banner {
+        padding: 15px !important;
+    }
+
+    .ai-consent-overlay {
+        background: rgba(0, 0, 0, 0.5) !important;
+    }
+
     .ai-consent-modal {
-        max-width: 100%;
-        width: 100%;
-        height: 100%;
-        max-height: 100%;
-        border-radius: 0;
+        max-width: 300px !important;
+        width: calc(100% - 30px) !important;
+        height: auto !important;
+        max-height: 70vh !important;
+        border-radius: 12px !important;
+        margin: auto !important;
     }
 
     .ai-consent-header {
-        padding: 20px 20px 15px;
+        padding: 12px 14px 10px !important;
     }
 
     .ai-consent-header h2 {
-        font-size: 20px;
+        font-size: 14px !important;
+        margin-bottom: 6px !important;
     }
 
     .ai-consent-header p {
-        font-size: 13px;
+        font-size: 10px !important;
+        line-height: 1.4 !important;
     }
 
     .ai-consent-body {
-        padding: 15px 20px;
+        padding: 10px 12px !important;
+        max-height: 30vh !important;
+        overflow-y: auto !important;
+    }
+
+    .ai-consent-category {
+        margin-bottom: 10px !important;
+        padding-bottom: 10px !important;
+    }
+
+    .ai-consent-category-header {
+        gap: 10px !important;
+    }
+
+    .ai-consent-category-info h3 {
+        font-size: 12px !important;
+        margin-bottom: 4px !important;
+    }
+
+    .ai-consent-category-info p {
+        font-size: 10px !important;
+        line-height: 1.3 !important;
+    }
+
+    .ai-consent-switch {
+        width: 40px !important;
+        height: 20px !important;
+    }
+
+    .ai-consent-slider:before {
+        height: 16px !important;
+        width: 16px !important;
+        left: 2px !important;
+        bottom: 2px !important;
+    }
+
+    .ai-consent-switch input:checked + .ai-consent-slider:before {
+        transform: translateX(20px) !important;
     }
 
     .ai-consent-footer {
-        padding: 15px 20px;
-    }
-
-    .ai-consent-actions {
-        flex-direction: column;
-    }
-
-    .ai-consent-btn {
-        width: 100%;
+        padding: 10px 12px !important;
     }
 
     .ai-consent-links {
-        flex-direction: column;
-        gap: 10px;
-        align-items: center;
+        gap: 8px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .ai-consent-links a {
+        font-size: 10px !important;
+    }
+
+    .ai-consent-actions {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        justify-content: center !important;
+    }
+
+    .ai-consent-btn {
+        padding: 5px 6px !important;
+        font-size: 8px !important;
+        flex: 1 1 auto !important;
+        min-width: 55px !important;
+        max-width: 90px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    .ai-consent-btn-reject {
+        flex: 0 1 auto !important;
+    }
+
+    .ai-consent-btn-custom {
+        flex: 1 1 auto !important;
+    }
+
+    .ai-consent-btn-accept {
+        flex: 1.5 1 auto !important;
     }
 
     .ai-consent-settings-btn {
-        bottom: 10px;
-        left: 10px;
-        font-size: 12px;
-        padding: 8px 12px;
+        bottom: 8px !important;
+        left: 8px !important;
+        font-size: 10px !important;
+        padding: 6px 10px !important;
+    }
+}
+
+/* Very small phones */
+@media (max-width: 380px) {
+    .ai-consent-modal {
+        max-width: 260px !important;
+        max-height: 65vh !important;
+    }
+
+    .ai-consent-header h2 {
+        font-size: 13px !important;
+    }
+
+    .ai-consent-header p {
+        font-size: 9px !important;
+    }
+
+    .ai-consent-category-info h3 {
+        font-size: 11px !important;
+    }
+
+    .ai-consent-category-info p {
+        font-size: 9px !important;
+    }
+
+    .ai-consent-btn {
+        font-size: 7px !important;
+        padding: 4px 5px !important;
+        min-width: 45px !important;
+        max-width: 75px !important;
     }
 }
 

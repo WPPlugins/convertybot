@@ -9,21 +9,22 @@ if (!defined('ABSPATH')) {
 }
 
 $options = get_option('convertybot_options', array());
+$auto_open = !empty($options['auto_open']);
 ?>
 
 <!-- ConvertyBot Widget -->
-<div id="convertybot-widget" class="convertybot-widget" style="display: none;">
-    <!-- Modern Chat Button -->
-    <div id="convertybot-chat-button" class="convertybot-chat-button">
+<div id="convertybot-widget" class="convertybot-widget" style="display: none;"<?php echo $auto_open ? ' data-chat-open="true"' : ''; ?>>
+    <!-- Modern Chat Button - Hidden initially if auto_open is enabled -->
+    <div id="convertybot-chat-button" class="convertybot-chat-button<?php echo $auto_open ? ' convertybot-hidden' : ''; ?>" <?php echo $auto_open ? 'style="display: none !important; visibility: hidden !important; opacity: 0 !important; width: 0 !important; height: 0 !important;"' : ''; ?>>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/>
         </svg>
         <span class="chat-button-text"><?php echo esc_html(stripslashes($options['button_text'] ?? esc_html__('Chat with AI', 'convertybot'))); ?></span>
         <span class="convertybot-badge" style="display: none;">0</span>
     </div>
-    
-    <!-- Chat Window -->
-    <div id="convertybot-chat-window" class="convertybot-chat-window" style="display: none;">
+
+    <!-- Chat Window - Shown initially if auto_open is enabled -->
+    <div id="convertybot-chat-window" class="convertybot-chat-window<?php echo $auto_open ? ' convertybot-visible' : ''; ?>" style="display: <?php echo $auto_open ? 'flex' : 'none'; ?>;">
         <!-- Header -->
         <div class="convertybot-chat-header">
             <div class="convertybot-header-info">
@@ -125,8 +126,8 @@ $options = get_option('convertybot_options', array());
 <div id="convertybot-products-modal" class="ai-products-modal" style="display: none;" onclick="ConvertyBotChat.closeProductsModal()">
     <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-            <h3><?php esc_html_e('All Recommended Products', 'convertybot'); ?></h3>
-            <button class="modal-close" onclick="ConvertyBotChat.closeProductsModal()">&times;</button>
+            <h3><?php echo esc_html__('Tous les produits recommandés', 'convertybot'); ?></h3>
+            <button class="modal-close" onclick="ConvertyBotChat.closeProductsModal()" aria-label="<?php esc_attr_e('Fermer', 'convertybot'); ?>">&times;</button>
         </div>
         <div class="modal-body">
             <div class="products-grid" id="modal-products-grid">
