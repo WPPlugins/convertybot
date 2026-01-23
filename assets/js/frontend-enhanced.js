@@ -37,57 +37,42 @@
             // Advanced features
             // Use the new EngagementTrackingSDK if available, otherwise fall back to old tracker
             if (window.convertyBotTracker) {
-                console.log('🔗 [Frontend] Using EngagementTrackingSDK', {
-                    sessionId: window.convertyBotTracker.sessionId,
-                    isTrackingEnabled: window.convertyBotTracker.isTrackingEnabled
-                });
                 this.engagementTracker = window.convertyBotTracker;
 
                 // Add compatibility wrapper methods to match old API
                 if (!this.engagementTracker._compatibilityWrapped) {
-                    console.log('🔧 [Frontend] Adding compatibility wrapper to SDK');
                     const originalTrackEvent = this.engagementTracker.trackEvent.bind(this.engagementTracker);
 
                     // Wrap trackEvent to accept both old (type, data) and new (eventData) signatures
                     this.engagementTracker.trackEvent = function(typeOrData, data = {}) {
                         if (typeof typeOrData === 'string') {
                             // Old API: trackEvent('event_type', { data })
-                            console.log('🔄 [Frontend] Tracking event (old API)', {
-                                type: typeOrData,
-                                data: data
-                            });
                             originalTrackEvent({
                                 type: typeOrData,
                                 metadata: data
                             });
                         } else {
                             // New API: trackEvent({ type: 'event_type', metadata: {} })
-                            console.log('🔄 [Frontend] Tracking event (new API)', typeOrData);
                             originalTrackEvent(typeOrData);
                         }
                     };
 
                     // Add startSession compatibility method
                     this.engagementTracker.startSession = function(sessionId) {
-                        console.log('📊 [Frontend] Session started with ID:', sessionId);
-                        // SDK auto-manages sessions, just log for compatibility
+                        // SDK auto-manages sessions
                     };
 
                     // Add sendFinalStats compatibility method
                     this.engagementTracker.sendFinalStats = function() {
-                        console.log('📊 [Frontend] Sending final stats...');
                         // Force flush any pending events
                         if (this.flush) {
-                            console.log('📤 [Frontend] Flushing pending events');
                             this.flush();
                         }
                     };
 
                     this.engagementTracker._compatibilityWrapped = true;
-                    console.log('✅ [Frontend] Compatibility wrapper added successfully');
                 }
             } else {
-                console.warn('⚠️ [Frontend] EngagementTrackingSDK not found, using AdvancedEngagementTracker fallback');
                 this.engagementTracker = new AdvancedEngagementTracker();
             }
             this.productShowcase = new ProductShowcase();
@@ -152,9 +137,7 @@
                 
                 // Setup performance monitoring
                 this.startPerformanceMonitoring();
-                
-                console.log('ConvertyBot Chatbot initialized successfully');
-                
+
             } catch (error) {
                 console.error('Failed to initialize chatbot:', error);
                 this.showError('Failed to initialize chat. Please refresh the page.');
@@ -260,17 +243,14 @@
             if ('serviceWorker' in navigator && convertyBotFrontend.options.enablePWA) {
                 navigator.serviceWorker.register(convertyBotFrontend.serviceWorkerUrl)
                     .then((registration) => {
-                        console.log('Service Worker registered:', registration);
                     })
                     .catch((error) => {
-                        console.log('Service Worker registration failed:', error);
                     });
             }
         }
 
         async initSocket() {
             if (!convertyBotFrontend.socketUrl) {
-                console.warn('ConvertyBot: Socket URL not configured');
                 return;
             }
             
@@ -300,8 +280,7 @@
                 this.socket.on('connect', () => {
                     const connectionTime = performance.now() - connectionStart;
                     this.performanceMetrics.connectionTime = connectionTime;
-                    
-                    console.log(`ConvertyBot: Connected in ${connectionTime.toFixed(2)}ms`);
+
                     this.isConnected = true;
                     this.isReconnecting = false;
                     this.reconnectAttempts = 0;
@@ -313,7 +292,6 @@
                 });
                 
                 this.socket.on('disconnect', (reason) => {
-                    console.log('ConvertyBot: Disconnected -', reason);
                     this.isConnected = false;
                     this.updateConnectionStatus('offline');
                     
@@ -481,7 +459,6 @@
             $(document).on('click', '.product-card a, .product-inline a, .btn-view, .btn-view-modern', (e) => {
                 // Save session before navigation
                 this.saveSession();
-                console.log('💾 Session saved before product navigation');
             });
             
             $(document).on('click', '.add-to-cart-btn', (e) => {
@@ -584,8 +561,7 @@
                 
                 if (response.success) {
                     this.sessionId = response.data.session_id;
-                    console.log('ConvertyBot: Session started', this.sessionId);
-                    
+
                     // Join socket room if connected
                     if (this.socket && this.isConnected) {
                         this.socket.emit('join_session', {
@@ -729,12 +705,11 @@
          */
         isFeedbackHandled(sessionId) {
             if (!sessionId) return false;
-            
+
             try {
                 const handledFeedback = JSON.parse(localStorage.getItem('convertybot_handled_feedback') || '{}');
                 return handledFeedback[sessionId] || false;
             } catch (error) {
-                console.warn('Failed to check feedback status:', error);
                 return false;
             }
         }
@@ -767,10 +742,7 @@
                 } else {
                     localStorage.setItem('convertybot_handled_feedback', JSON.stringify(handledFeedback));
                 }
-                
-                console.log(`Feedback marked as handled for session ${sessionId} (${action})`);
             } catch (error) {
-                console.warn('Failed to mark feedback as handled:', error);
             }
         }
 
@@ -918,7 +890,6 @@
             );
             
             if (isWelcomeMessage) {
-                console.log('🚫 Welcome message detected - removing products');
                 metadata.products = [];
             }
             
@@ -1095,11 +1066,11 @@
                 // Essential IDs
                 product_id: product.id || product.product_id || 'unknown',
                 id: product.id || product.product_id || 'unknown',
-                
+
                 // Basic info
                 name: product.name || product.title || 'Product Name',
                 image_url: product.image_url || product.image || product.featured_image || '/wp-content/uploads/woocommerce-placeholder.png',
-                
+
                 // Pricing
                 price: price,
                 price_html: priceHtml,
@@ -1107,30 +1078,24 @@
                 sale_price: salePrice,
                 regular_price: price,
                 on_sale: salePrice && parseFloat(salePrice) < parseFloat(price),
-                
-                // Rating & Reviews  
+
+                // Rating & Reviews
                 rating: rating,
                 rating_html: ratingHtml,
                 review_count: product.review_count || product.rating_count || 0,
-                
+
                 // Availability
                 in_stock: product.in_stock !== false && product.stock_status !== 'outofstock',
                 stock_status: product.stock_status || (product.in_stock !== false ? 'instock' : 'outofstock'),
                 availability_text: product.availability_text || (product.in_stock !== false ? 'In Stock' : 'Out of Stock'),
-                
+
                 // Additional info
                 short_description: product.short_description || product.excerpt || product.description || '',
                 permalink: product.permalink || product.url || '#',
                 categories: product.categories || (product.category_list ? product.category_list.join(', ') : ''),
                 badge: product.badge || (salePrice && parseFloat(salePrice) < parseFloat(price) ? 'Sale' : ''),
             };
-            
-            console.log('🔧 Normalized product:', normalizedProduct.name, {
-                price_html: normalizedProduct.price_html,
-                rating_html: normalizedProduct.rating_html,
-                availability_text: normalizedProduct.availability_text
-            });
-            
+
             return normalizedProduct;
         }
         
@@ -1424,9 +1389,7 @@
             // Products should ONLY be added via metadata, never embedded in message text
             
             if (typeof content !== 'string') return content;
-            
-            console.log('🧹 Cleaning message content. Original length:', content.length);
-            
+
             // Remove ALL product card HTML completely - use more aggressive regex
             // This regex will match everything from opening <div class="product-card to the last </div>
             content = content.replace(/<div class="product-card-enhanced-inline"[\s\S]*?(?:<\/div>\s*){1,}/g, '');
@@ -1448,10 +1411,7 @@
             
             // Clean whitespace and normalize
             content = content.replace(/\s+/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
-            
-            console.log('✅ Cleaned message content. New length:', content.length);
-            console.log('🔍 Final content:', content.substring(0, 200) + '...');
-            
+
             return content;
         }
 
@@ -1515,10 +1475,8 @@
                 audio.volume = convertyBotConfig.soundVolume || 0.5;
                 audio.play().catch(e => {
                     // Ignore autoplay policy errors
-                    console.log('Could not play sound:', e.message);
                 });
             } catch (error) {
-                console.log('Sound playback failed:', error.message);
             }
         }
 
@@ -1815,10 +1773,6 @@
                         total: Math.round(performance.memory.totalJSHeapSize / 1048576),
                         limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576)
                     };
-                    
-                    if (memoryInfo.used > 50) { // 50MB threshold
-                        console.warn('High memory usage detected:', memoryInfo);
-                    }
                 }, 30000);
             }
         }
@@ -1865,7 +1819,6 @@
         }
 
         handleSessionInfo(data) {
-            console.log('Session info received:', data);
             // Update UI with session information
         }
 
@@ -1944,7 +1897,6 @@
                     const maxAge = 24 * 60 * 60 * 1000; // 24 hours
                     
                     if (sessionAge < maxAge) {
-                        console.log('🔄 Loading existing session:', session.sessionId);
                         this.sessionId = session.sessionId;
                         this.messageHistory = session.messages || [];
                         
@@ -1952,18 +1904,15 @@
                         this.restoreMessages();
                         return true;
                     } else {
-                        console.log('⏰ Session expired, creating new one');
                         sessionStorage.removeItem(this.sessionKey);
                     }
                 }
                 
                 // Create new session
                 this.sessionId = this.generateSessionId();
-                console.log('🆕 Creating new session:', this.sessionId);
                 return false;
                 
             } catch (error) {
-                console.error('❌ Error loading session:', error);
                 this.sessionId = this.generateSessionId();
                 return false;
             }
@@ -1979,16 +1928,12 @@
                 };
                 
                 sessionStorage.setItem(this.sessionKey, JSON.stringify(sessionData));
-                console.log('💾 Session saved:', this.sessionId);
             } catch (error) {
-                console.error('❌ Error saving session:', error);
             }
         },
 
         restoreMessages() {
             if (this.messageHistory.length > 0) {
-                console.log('📱 Restoring', this.messageHistory.length, 'messages');
-                
                 // Clear current messages
                 $('#chatbot-messages').empty();
                 
@@ -2016,7 +1961,6 @@
                 const stored = this.storage.getItem(this.prefix + 'preferences');
                 this.preferences = stored ? JSON.parse(stored) : {};
             } catch (error) {
-                console.warn('Failed to load preferences:', error);
                 this.preferences = {};
             }
         }
@@ -2038,7 +1982,6 @@
             try {
                 this.storage.setItem(this.prefix + 'preferences', JSON.stringify(this.preferences));
             } catch (error) {
-                console.warn('Failed to save preferences:', error);
             }
         }
     }
@@ -2520,7 +2463,6 @@
                 const couponsData = Array.from(this.activeCoupons.entries());
                 localStorage.setItem('convertybot_coupons', JSON.stringify(couponsData));
             } catch (error) {
-                console.warn('Failed to save coupons:', error);
             }
         }
 
@@ -2539,7 +2481,6 @@
                     }
                 }
             } catch (error) {
-                console.warn('Failed to load saved coupons:', error);
             }
         }
     }

@@ -58,7 +58,6 @@
         
         init() {
             if (!this.shouldTrack()) {
-                console.log('Analytics: Tracking disabled due to sampling or privacy settings');
                 return;
             }
             
@@ -68,8 +67,6 @@
             this.initializeABTesting();
             this.trackPageLoad();
             this.startPeriodicFlush();
-            
-            console.log('Analytics: Advanced tracking initialized');
         }
         
         shouldTrack() {
@@ -420,8 +417,6 @@
             if (this.events.length >= this.config.batchSize) {
                 this.flush();
             }
-            
-            console.log('Analytics: Event tracked', eventType, properties);
         }
         
         trackError(errorType, details) {
@@ -547,7 +542,6 @@
             
             // Skip if no nonce available (indicates WordPress context issues)
             if (!nonce) {
-                console.warn('Analytics: No nonce available, skipping analytics data send');
                 return;
             }
 
@@ -599,22 +593,8 @@
                     }
                     
                     const result = await response.json();
-                    if (result && !result.success && result.data) {
-                        console.warn('Analytics: Server returned error:', result.data);
-                    }
                 }
-                
-                console.log('Analytics: Data sent successfully', data.events?.length || 0, 'events');
             } catch (error) {
-                // Different handling based on error type
-                if (error.name === 'AbortError') {
-                    console.warn('Analytics: Request timed out');
-                } else if (error.message.includes('404')) {
-                    console.warn('Analytics: Endpoint not available, data will be stored for retry');
-                } else {
-                    console.error('Analytics: Failed to send data', error.message);
-                }
-                
                 // Store failed events in localStorage for retry (but limit storage)
                 if (!isBeacon && data.events && data.events.length > 0) {
                     this.storeFailedEvents(data.events);
@@ -635,7 +615,7 @@
                 
                 localStorage.setItem('convertybot_failed_events', JSON.stringify(failedEvents));
             } catch (error) {
-                console.error('Analytics: Failed to store events', error);
+                // Storage error - silently fail
             }
         }
         
@@ -646,13 +626,11 @@
                 
                 const failedEvents = JSON.parse(stored);
                 if (failedEvents.length === 0) return;
-                
-                console.log('Analytics: Retrying', failedEvents.length, 'failed events');
-                
+
                 this.sendAnalyticsData({ events: failedEvents, metrics: {}, heatmap: [], performance: {}, funnel: {} });
                 localStorage.removeItem('convertybot_failed_events');
             } catch (error) {
-                console.error('Analytics: Failed to retry events', error);
+                // Retry error - silently fail
             }
         }
         
@@ -725,8 +703,6 @@
         window.aiConversion = (type, value, properties) => {
             window.convertyBotAnalytics.trackConversion(type, value, properties);
         };
-        
-        console.log('Analytics: Advanced system initialized');
     }
     
 })();

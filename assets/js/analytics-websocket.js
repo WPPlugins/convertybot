@@ -53,7 +53,6 @@ class AnalyticsWebSocketManager {
      */
     init() {
         if (!this.config.url) {
-            console.warn('WebSocket URL not configured, falling back to polling');
             this.enableFallbackMode();
             return;
         }
@@ -68,7 +67,6 @@ class AnalyticsWebSocketManager {
      */
     connect() {
         if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-            console.log('WebSocket already connected');
             return;
         }
 
@@ -82,8 +80,6 @@ class AnalyticsWebSocketManager {
             url.searchParams.set('nonce', window.convertyBotFrontend?.nonce || '');
             url.searchParams.set('user_id', this.getUserId());
             url.searchParams.set('client_id', this.getClientId());
-
-            console.log('Connecting to WebSocket:', url.toString());
 
             this.socket = new WebSocket(
                 url.toString(), 
@@ -103,7 +99,6 @@ class AnalyticsWebSocketManager {
      */
     setupSocketEventHandlers() {
         this.socket.onopen = (event) => {
-            console.log('WebSocket connected');
             this.connectionState = 'connected';
             this.metrics.lastConnected = new Date();
             this.reconnectCount = 0;
@@ -122,7 +117,6 @@ class AnalyticsWebSocketManager {
         };
 
         this.socket.onclose = (event) => {
-            console.log('WebSocket connection closed:', event.code, event.reason);
             this.connectionState = 'disconnected';
             this.metrics.lastDisconnected = new Date();
             
@@ -169,7 +163,7 @@ class AnalyticsWebSocketManager {
                     this.handleSystemMessage(message);
                     break;
                 default:
-                    console.log('Unknown message type:', message.type);
+                    break;
             }
 
             // Handle message acknowledgments
@@ -263,11 +257,9 @@ class AnalyticsWebSocketManager {
 
         switch (action) {
             case 'server_restart':
-                console.log('Server restart detected, will reconnect');
                 this.scheduleReconnection(5000); // Wait 5 seconds
                 break;
             case 'maintenance_mode':
-                console.log('Server entering maintenance mode');
                 this.enableFallbackMode();
                 break;
             case 'update_config':
@@ -419,7 +411,7 @@ class AnalyticsWebSocketManager {
 
         defaultChannels.forEach(channel => {
             this.subscribe(channel, (data) => {
-                console.log(`Received data for ${channel}:`, data);
+                // Handle data silently
             });
         });
     }
@@ -479,7 +471,6 @@ class AnalyticsWebSocketManager {
      */
     scheduleReconnection(delay = null) {
         if (!this.shouldReconnect()) {
-            console.log('Max reconnection attempts reached or conditions not met');
             this.enableFallbackMode();
             return;
         }
@@ -488,8 +479,6 @@ class AnalyticsWebSocketManager {
             this.config.reconnectDelay * Math.pow(2, this.reconnectCount),
             this.config.maxReconnectDelay
         );
-
-        console.log(`Scheduling reconnection in ${reconnectDelay}ms (attempt ${this.reconnectCount + 1})`);
 
         setTimeout(() => {
             this.reconnectCount++;
@@ -507,7 +496,6 @@ class AnalyticsWebSocketManager {
         
         // Try fallback URL if available
         if (this.config.fallbackUrl && this.config.url !== this.config.fallbackUrl) {
-            console.log('Trying fallback WebSocket URL');
             this.config.url = this.config.fallbackUrl;
             this.scheduleReconnection(1000);
         } else if (this.config.enableFallback) {
@@ -519,7 +507,6 @@ class AnalyticsWebSocketManager {
      * Enable fallback polling mode
      */
     enableFallbackMode() {
-        console.log('Enabling fallback polling mode');
         this.connectionState = 'fallback';
         this.notifyStateChange('fallback');
 
@@ -581,14 +568,12 @@ class AnalyticsWebSocketManager {
 
         // Handle online/offline events
         window.addEventListener('online', () => {
-            console.log('Network connection restored');
             if (this.connectionState === 'disconnected') {
                 this.connect();
             }
         });
 
         window.addEventListener('offline', () => {
-            console.log('Network connection lost');
             this.pauseConnection();
         });
     }
@@ -679,8 +664,7 @@ class AnalyticsWebSocketManager {
      */
     implementRateLimit(retryAfter) {
         const delay = (retryAfter || 60) * 1000; // Convert to milliseconds
-        console.log(`Rate limited, waiting ${delay}ms before retry`);
-        
+
         this.pauseConnection();
         setTimeout(() => {
             this.resumeConnection();
@@ -692,7 +676,6 @@ class AnalyticsWebSocketManager {
      */
     updateConfig(newConfig) {
         Object.assign(this.config, newConfig);
-        console.log('Configuration updated:', newConfig);
     }
 
     /**
@@ -770,8 +753,6 @@ class AnalyticsWebSocketManager {
     on(event, handler) {
         if (this.eventHandlers.hasOwnProperty(`on${event.charAt(0).toUpperCase() + event.slice(1)}`)) {
             this.eventHandlers[`on${event.charAt(0).toUpperCase() + event.slice(1)}`] = handler;
-        } else {
-            console.warn(`Unknown event type: ${event}`);
         }
     }
 
@@ -844,8 +825,6 @@ class AnalyticsWebSocketManager {
         
         // Clear message queue
         this.messageQueue = [];
-        
-        console.log('WebSocket manager destroyed');
     }
 }
 

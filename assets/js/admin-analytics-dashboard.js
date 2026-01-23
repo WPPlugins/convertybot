@@ -30,20 +30,6 @@ class EnhancedAnalyticsDashboard {
         this.setupEventListeners();
         this.initializeCharts();
         this.updateLastUpdateTime();
-
-        // DEBUG: Log all dashboard data for charts
-        console.log('═══════════════════════════════════════════════════════════');
-        console.log('📊 Enhanced Analytics Dashboard initialized');
-        console.log('═══════════════════════════════════════════════════════════');
-        console.log('📊 [FULL DATA] All dashboard data received from backend:', this.config.dashboardData);
-        console.log('📊 [Session Stats]:', this.config.dashboardData?.session_stats);
-        console.log('📊 [Comparison Data]:', this.config.dashboardData?.comparison_data);
-        console.log('📊 [Hourly Pattern] Records:', this.config.dashboardData?.hourly_pattern?.length || 0);
-        console.log('📊 [Hourly Pattern] Sample:', this.config.dashboardData?.hourly_pattern?.slice(0, 3));
-        console.log('📊 [Conversion Funnel]:', this.config.dashboardData?.conversion_funnel);
-        console.log('📊 [Device Breakdown]:', this.config.dashboardData?.device_breakdown);
-        console.log('📊 [Top Products] Count:', this.config.dashboardData?.top_products?.length || 0);
-        console.log('═══════════════════════════════════════════════════════════');
     }
 
     setupEventListeners() {
@@ -138,7 +124,6 @@ class EnhancedAnalyticsDashboard {
 
     initializeCharts() {
         if (typeof Chart === 'undefined') {
-            console.warn('Chart.js not loaded');
             return;
         }
 
@@ -158,7 +143,6 @@ class EnhancedAnalyticsDashboard {
             this.initDeviceChart();
             this.initHeatmapChart();
             this.initMiniTrendCharts();
-            console.log('Charts initialized successfully');
         } catch (error) {
             console.error('Error initializing charts:', error);
             this.showNotification('Some charts failed to load', 'warning');
@@ -173,7 +157,7 @@ class EnhancedAnalyticsDashboard {
                     this.charts[key].destroy();
                     delete this.charts[key];
                 } catch (error) {
-                    console.warn(`Failed to destroy chart ${key}:`, error);
+                    // Chart destruction failed - continue anyway
                 }
             }
         });
@@ -271,14 +255,6 @@ class EnhancedAnalyticsDashboard {
         // Get real data from backend
         const hourlyMetrics = this.config.dashboardData.hourly_pattern || [];
 
-        // DEBUG: Log raw data from backend
-        console.log('📊 [Revenue Chart] Raw hourly_pattern data:', {
-            totalRecords: hourlyMetrics.length,
-            sampleData: hourlyMetrics.slice(0, 5),
-            allData: hourlyMetrics,
-            currentTimeframe: this.currentTimeframe
-        });
-
         // Aggregate data based on current timeframe
         let aggregatedData;
         let labels;
@@ -317,39 +293,15 @@ class EnhancedAnalyticsDashboard {
             return Math.round(rate * 10) / 10;
         });
 
-        // DEBUG: Log aggregated data with actual values
-        console.log('📊 [Revenue Chart] Aggregated data:', {
-            timeframe: this.currentTimeframe,
-            labels: labels,
-            revenueDataValues: JSON.stringify(revenueData),
-            conversionDataValues: JSON.stringify(conversionData),
-            aggregatedRecords: aggregatedData.length,
-            totalRevenue: revenueData.reduce((a, b) => a + b, 0),
-            totalSessions: aggregatedData.reduce((a, b) => a + (b.sessions || 0), 0),
-            rawAggregated: JSON.stringify(aggregatedData)
-        });
-
         // Destroy existing revenue chart if exists
         if (this.charts.revenue) {
-            console.log('📊 [Revenue Chart] Destroying existing chart');
             this.charts.revenue.destroy();
             this.charts.revenue = null;
         }
 
         setTimeout(() => {
-            console.log('📊 [Revenue Chart] Creating new chart with', revenueData.length, 'data points');
-
             // Get sessions data - this is now the default
             const sessionsData = aggregatedData.map(d => d.sessions || 0);
-            const hasRevenue = revenueData.some(v => v > 0);
-            const hasSessions = sessionsData.some(v => v > 0);
-
-            console.log('📊 [Revenue Chart] Data check:', {
-                hasRevenue,
-                hasSessions,
-                revenueSum: revenueData.reduce((a, b) => a + b, 0),
-                sessionsSum: sessionsData.reduce((a, b) => a + b, 0)
-            });
 
             // Use sessions data as primary (default selection)
             const primaryData = sessionsData;
@@ -474,23 +426,12 @@ class EnhancedAnalyticsDashboard {
     initFunnelChart() {
         const canvas = document.getElementById('funnelChart');
         if (!canvas) {
-            console.warn('Funnel chart canvas not found');
             return;
         }
 
         try {
             // Get real conversion funnel data from backend
             const funnel = this.config.dashboardData.conversion_funnel || {};
-
-            // DEBUG: Log funnel data
-            console.log('📊 [Funnel Chart] Raw conversion_funnel data:', {
-                rawFunnel: funnel,
-                sessions: funnel.sessions,
-                chat_initiated: funnel.chat_initiated,
-                products_viewed: funnel.products_viewed,
-                add_to_cart: funnel.add_to_cart,
-                purchases: funnel.purchases
-            });
 
             const data = {
                 labels: ['Visitors', 'Chat Initiated', 'Products Viewed', 'Add to Cart', 'Purchases'],
@@ -502,8 +443,6 @@ class EnhancedAnalyticsDashboard {
                     funnel.purchases || 0
                 ]
             };
-
-            console.log('📊 [Funnel Chart] Processed values:', data.values);
 
             this.charts.funnel = new Chart(canvas, {
                 type: 'bar',
@@ -557,7 +496,6 @@ class EnhancedAnalyticsDashboard {
     initAIGaugeChart() {
         const canvas = document.getElementById('aiAccuracyGauge');
         if (!canvas) {
-            console.warn('AI Gauge chart canvas not found');
             return;
         }
 
@@ -599,7 +537,6 @@ class EnhancedAnalyticsDashboard {
     initDeviceChart() {
         const canvas = document.getElementById('deviceChart');
         if (!canvas) {
-            console.warn('Device chart canvas not found');
             return;
         }
 
@@ -650,7 +587,6 @@ class EnhancedAnalyticsDashboard {
     initHeatmapChart() {
         const canvas = document.getElementById('activityHeatmap');
         if (!canvas) {
-            console.warn('Heatmap chart canvas not found');
             return;
         }
 
@@ -659,14 +595,6 @@ class EnhancedAnalyticsDashboard {
             const hourlyMetrics = this.config.dashboardData.hourly_pattern || [];
             const hours = Array.from({ length: 24 }, (_, i) => `${i}:00`);
             const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-            // DEBUG: Log heatmap data
-            console.log('📊 [Heatmap Chart] Raw hourly_pattern data:', {
-                totalRecords: hourlyMetrics.length,
-                sampleData: hourlyMetrics.slice(0, 10),
-                hasHourField: hourlyMetrics.length > 0 ? hourlyMetrics[0].hour !== undefined : false,
-                hasDayField: hourlyMetrics.length > 0 ? hourlyMetrics[0].day !== undefined : false
-            });
 
             // Group hourly metrics by day of week and hour
             const hourlyByDay = {};
@@ -817,8 +745,6 @@ class EnhancedAnalyticsDashboard {
                 notification.parentNode.removeChild(notification);
             }
         }, 4000);
-
-        console.log(`${type.toUpperCase()}: ${message}`);
     }
 
     showExportModal() {
@@ -843,8 +769,7 @@ class EnhancedAnalyticsDashboard {
         // Try to load dashboard data, fallback to reload
         this.loadDashboardData().then(() => {
             this.showNotification('Dashboard refreshed successfully', 'success');
-        }).catch((error) => {
-            console.error('Failed to refresh dashboard:', error);
+        }).catch(() => {
             this.showNotification('Refreshing page...', 'info');
             // Fallback to page reload if AJAX fails
             setTimeout(() => {
@@ -875,7 +800,6 @@ class EnhancedAnalyticsDashboard {
                 throw new Error(response?.message || 'API request failed');
             }
         } catch (error) {
-            console.warn('API request failed, using fallback data:', error);
             // Use mock data as fallback
             this.updateLastUpdateTime();
             return this.getMockDashboardData();
@@ -908,7 +832,6 @@ class EnhancedAnalyticsDashboard {
             const result = await response.json();
             return result;
         } catch (error) {
-            console.error(`API request failed for ${action}:`, error);
             throw error;
         }
     }
@@ -1041,8 +964,6 @@ class EnhancedAnalyticsDashboard {
     }
 
     updateChartTimeframe(timeframe) {
-        console.log('📊 [Timeframe Change] Switching from', this.currentTimeframe, 'to', timeframe);
-
         // Update active button
         document.querySelectorAll('.chart-control').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.timeframe === timeframe);
@@ -1052,18 +973,14 @@ class EnhancedAnalyticsDashboard {
         this.currentTimeframe = timeframe;
 
         // Reinitialize charts with new timeframe
-        console.log('📊 [Timeframe Change] Reinitializing charts...');
         this.initializeCharts();
 
         this.showNotification(`Switched to ${timeframe} view`, 'info');
     }
 
     updateRevenueChart(metric) {
-        console.log('📊 [Revenue Chart] Switching metric to:', metric);
-
         // Update the revenue chart to show different metrics
         if (!this.charts.revenue) {
-            console.warn('Revenue chart not initialized');
             return;
         }
 
@@ -1109,12 +1026,6 @@ class EnhancedAnalyticsDashboard {
                 borderColor = '#28a745';
         }
 
-        console.log('📊 [Revenue Chart] New data for', metric, ':', {
-            dataLength: newData.length,
-            values: JSON.stringify(newData),
-            sum: newData.reduce((a, b) => a + b, 0)
-        });
-
         // Update the first dataset (revenue/main metric)
         this.charts.revenue.data.datasets[0].data = newData.length > 0 ? newData : [0];
         this.charts.revenue.data.datasets[0].label = label;
@@ -1123,7 +1034,6 @@ class EnhancedAnalyticsDashboard {
         this.charts.revenue.data.datasets[0].pointBackgroundColor = borderColor;
 
         this.charts.revenue.update('active');
-        console.log('📊 [Revenue Chart] Updated to show:', label);
     }
 
     updateHeatmapView(view) {
@@ -1138,7 +1048,7 @@ class EnhancedAnalyticsDashboard {
                 this.charts.heatmap.destroy();
                 delete this.charts.heatmap;
             } catch (error) {
-                console.warn('Failed to destroy heatmap chart:', error);
+                // Heatmap chart destruction failed - continue anyway
             }
         }
 
@@ -1567,8 +1477,7 @@ class EnhancedAnalyticsDashboard {
 
     toggleFullscreen() {
         if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen?.().catch(err => {
-                console.error('Error attempting to enable fullscreen:', err);
+            document.documentElement.requestFullscreen?.().catch(() => {
                 this.showNotification('Fullscreen not supported', 'warning');
             });
         } else {

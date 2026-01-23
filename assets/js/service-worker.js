@@ -39,16 +39,12 @@ const CACHE_FIRST_PATTERNS = [
  * Service Worker Installation
  */
 self.addEventListener('install', (event) => {
-    console.log('Service Worker: Installing...');
-    
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then((cache) => {
-                console.log('Service Worker: Caching static assets');
                 return cache.addAll(STATIC_CACHE_ASSETS);
             })
             .then(() => {
-                console.log('Service Worker: Installation complete');
                 return self.skipWaiting();
             })
             .catch((error) => {
@@ -61,8 +57,6 @@ self.addEventListener('install', (event) => {
  * Service Worker Activation
  */
 self.addEventListener('activate', (event) => {
-    console.log('Service Worker: Activating...');
-    
     event.waitUntil(
         Promise.all([
             // Clean up old caches
@@ -71,16 +65,13 @@ self.addEventListener('activate', (event) => {
                     cacheNames
                         .filter((cacheName) => cacheName !== CACHE_NAME)
                         .map((cacheName) => {
-                            console.log('Service Worker: Deleting old cache', cacheName);
                             return caches.delete(cacheName);
                         })
                 );
             }),
             // Take control of all clients
             self.clients.claim()
-        ]).then(() => {
-            console.log('Service Worker: Activation complete');
-        })
+        ])
     );
 });
 
@@ -128,8 +119,6 @@ async function networkFirst(request) {
         
         return networkResponse;
     } catch (error) {
-        console.log('Service Worker: Network failed, trying cache', error);
-        
         const cachedResponse = await caches.match(request);
         if (cachedResponse) {
             return cachedResponse;
@@ -168,7 +157,6 @@ async function cacheFirst(request) {
         
         return networkResponse;
     } catch (error) {
-        console.error('Service Worker: Cache-first failed', error);
         throw error;
     }
 }
@@ -188,7 +176,7 @@ async function staleWhileRevalidate(request) {
         }
         return networkResponse;
     }).catch((error) => {
-        console.log('Service Worker: Network update failed', error);
+        // Network update failed
     });
     
     // Return cached version immediately if available
@@ -220,7 +208,6 @@ function isAPIRequest(url) {
  */
 self.addEventListener('sync', (event) => {
     if (event.tag === 'background-message-sync') {
-        console.log('Service Worker: Background sync triggered');
         event.waitUntil(syncPendingMessages());
     }
 });
@@ -232,14 +219,11 @@ async function syncPendingMessages() {
     try {
         // Get pending messages from IndexedDB
         const pendingMessages = await getPendingMessages();
-        
+
         if (pendingMessages.length === 0) {
-            console.log('Service Worker: No pending messages to sync');
             return;
         }
-        
-        console.log(`Service Worker: Syncing ${pendingMessages.length} pending messages`);
-        
+
         // Send each message
         for (const message of pendingMessages) {
             try {
@@ -248,18 +232,15 @@ async function syncPendingMessages() {
                     headers: message.headers,
                     body: message.body
                 });
-                
+
                 if (response.ok) {
                     await removePendingMessage(message.id);
-                    console.log('Service Worker: Message synced successfully', message.id);
-                } else {
-                    console.error('Service Worker: Failed to sync message', message.id, response.status);
                 }
             } catch (error) {
-                console.error('Service Worker: Error syncing message', message.id, error);
+                // Error syncing message
             }
         }
-        
+
         // Notify clients about sync completion
         const clients = await self.clients.matchAll();
         clients.forEach(client => {
@@ -268,7 +249,7 @@ async function syncPendingMessages() {
                 syncedCount: pendingMessages.length
             });
         });
-        
+
     } catch (error) {
         console.error('Service Worker: Background sync failed', error);
     }
@@ -278,8 +259,6 @@ async function syncPendingMessages() {
  * Push notification handling
  */
 self.addEventListener('push', (event) => {
-    console.log('Service Worker: Push notification received');
-    
     const options = {
         body: 'You have a new message from AI Assistant',
         icon: 'assets/icons/icon-192x192.png',
@@ -310,7 +289,7 @@ self.addEventListener('push', (event) => {
                 options.title = data.title;
             }
         } catch (error) {
-            console.error('Service Worker: Error parsing push data', error);
+            // Error parsing push data
         }
     }
     
@@ -323,8 +302,6 @@ self.addEventListener('push', (event) => {
  * Notification click handling
  */
 self.addEventListener('notificationclick', (event) => {
-    console.log('Service Worker: Notification clicked', event.action);
-    
     event.notification.close();
     
     if (event.action === 'open-chat') {
@@ -382,7 +359,6 @@ async function getPendingMessages() {
             request.onsuccess = () => resolve(request.result);
         });
     } catch (error) {
-        console.error('Service Worker: Error getting pending messages', error);
         return [];
     }
 }
@@ -399,7 +375,7 @@ async function removePendingMessage(messageId) {
             request.onsuccess = () => resolve();
         });
     } catch (error) {
-        console.error('Service Worker: Error removing pending message', error);
+        // Error removing pending message
     }
 }
 
@@ -425,7 +401,7 @@ self.addEventListener('message', (event) => {
             break;
             
         default:
-            console.log('Service Worker: Unknown message type', type);
+            // Unknown message type
     }
 });
 
@@ -436,9 +412,8 @@ async function cacheUrls(urls) {
     try {
         const cache = await caches.open(CACHE_NAME);
         await cache.addAll(urls);
-        console.log('Service Worker: URLs cached successfully', urls);
     } catch (error) {
-        console.error('Service Worker: Error caching URLs', error);
+        // Error caching URLs
     }
 }
 
@@ -451,9 +426,8 @@ async function clearCache() {
         await Promise.all(
             cacheNames.map(cacheName => caches.delete(cacheName))
         );
-        console.log('Service Worker: All caches cleared');
     } catch (error) {
-        console.error('Service Worker: Error clearing caches', error);
+        // Error clearing caches
     }
 }
 
@@ -474,7 +448,6 @@ function cleanupOldData() {
                             const age = Date.now() - new Date(cachedDate).getTime();
                             if (age > MAX_AGE) {
                                 cache.delete(request);
-                                console.log('Service Worker: Deleted old cached response', request.url);
                             }
                         }
                     }
@@ -491,13 +464,10 @@ setInterval(cleanupOldData, 60 * 60 * 1000);
  * Network status monitoring
  */
 self.addEventListener('online', () => {
-    console.log('Service Worker: Connection restored');
     // Trigger background sync when connection is restored
     self.registration.sync.register('background-message-sync');
 });
 
 self.addEventListener('offline', () => {
-    console.log('Service Worker: Connection lost');
+    // Connection lost
 });
-
-console.log('Service Worker: Script loaded successfully');

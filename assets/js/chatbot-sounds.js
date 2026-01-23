@@ -53,7 +53,7 @@ class AIChatbotSoundManager {
             try {
                 this.sounds[soundName]();
             } catch (error) {
-                console.warn('Failed to play sound:', soundName, error);
+                // Failed to play sound
             }
         }
     }

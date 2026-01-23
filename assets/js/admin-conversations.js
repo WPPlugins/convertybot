@@ -30,31 +30,24 @@
         
         // Initialize the conversation viewer
         init: function() {
-            console.log('ConvertyBot Conversations starting initialization...');
-            
             // Merge configuration from template
             if (window.convertyBotConversationsConfig) {
-                console.log('Merging configuration from template:', window.convertyBotConversationsConfig);
                 // Merge the config object with template config
                 Object.assign(this, window.convertyBotConversationsConfig);
             }
-            
-            console.log('Final configuration:', this);
-            
+
             // Verify required properties
             if (!this.ajaxurl || !this.nonce) {
                 console.error('Missing required configuration: ajaxurl or nonce');
                 this.showError('Configuration error: Missing AJAX settings');
                 return;
             }
-            
+
             this.compileTemplates();
             this.bindEvents();
             this.loadConversations();
             this.initRealTime();
             this.setupAutoRefresh();
-            
-            console.log('ConvertyBot Conversations initialized');
         },
         
         // Compile Handlebars templates
@@ -134,7 +127,7 @@
             
             // Debug helper to log data
             Handlebars.registerHelper('debug', function(data) {
-                console.log('Handlebars debug:', data);
+                // Debug logging removed for production
                 return '';
             });
         },
@@ -353,17 +346,9 @@
             $(document).on('click', '.pagination-link', function(e) {
                 e.preventDefault();
                 var page = parseInt($(this).data('page'));
-                console.log('📄 Pagination click:', {
-                    clickedPage: page,
-                    currentPage: self.config.currentPage,
-                    element: $(this).text()
-                });
                 if (page && page !== self.config.currentPage) {
-                    console.log('📄 Loading page:', page);
                     self.config.currentPage = page;
                     self.loadConversations();
-                } else {
-                    console.log('📄 Same page or invalid, not loading');
                 }
             });
         },
@@ -371,20 +356,10 @@
         // Load conversations with current filters
         loadConversations: function() {
             var self = this;
-            
-            console.log('loadConversations called');
-            console.log('Configuration check:', {
-                hasConfig: !!convertyBotConversations,
-                hasAjaxUrl: !!(convertyBotConversations && convertyBotConversations.ajaxurl),
-                hasNonce: !!(convertyBotConversations && convertyBotConversations.nonce),
-                config: convertyBotConversations,
-                windowVars: Object.keys(window).filter(key => key.includes('ConvertyBot') || key.includes('convertyBot'))
-            });
-            
+
             // Check if essential configuration is available
             if (!convertyBotConversations || !convertyBotConversations.ajaxurl || !convertyBotConversations.nonce) {
-                console.error('Configuration missing!', convertyBotConversations);
-                console.error('Available window variables:', Object.keys(window).filter(key => key.toLowerCase().includes('convertybot')));
+                console.error('Configuration missing - ajaxurl or nonce not available');
                 self.showError('Configuration error: Missing required AJAX settings. Please check WordPress localization in admin.php');
                 return;
             }
@@ -409,18 +384,13 @@
                 date_to: this.config.filters.dateTo,
                 sort: this.config.filters.sort
             };
-            
-            console.log('Making AJAX request with data:', data);
-            
+
             $.post(convertyBotConversations.ajaxurl, data)
                 .done(function(response) {
-                    console.log('🔍 AJAX response:', response);
-                    console.log('🔍 Response keys:', Object.keys(response));
                     $('#conversationsList .loading-spinner').hide();
-                    
+
                     if (response.success) {
                         var dataToRender = response.data || response;
-                        console.log('🔍 Passing to renderConversations:', dataToRender);
                         self.renderConversations(dataToRender);
                         
                         var paginationData = response.data?.pagination || response.pagination;
@@ -432,12 +402,6 @@
                     }
                 })
                 .fail(function(xhr, status, error) {
-                    console.error('AJAX request failed:', {
-                        status: status,
-                        error: error,
-                        responseText: xhr.responseText,
-                        xhr: xhr
-                    });
                     $('#conversationsList .loading-spinner').hide();
                     self.showError('AJAX Error: ' + error + ' (Status: ' + status + ')');
                 });
@@ -448,27 +412,15 @@
             var self = this;
             var container = $('#conversationsList');
             container.empty();
-            
-            console.log('🔍 renderConversations data:', data);
-            console.log('🔍 Data keys:', data ? Object.keys(data) : 'N/A');
-            
+
             var conversations = [];
             if (data && data.conversations) {
                 conversations = data.conversations;
-                console.log('✅ Found conversations in data.conversations');
             } else if (data && data.data && data.data.conversations) {
                 conversations = data.data.conversations;
-                console.log('✅ Found conversations in data.data.conversations');
             } else if (Array.isArray(data)) {
                 conversations = data;
-                console.log('✅ Data is directly an array');
-            } else {
-                console.log('❌ No conversations found');
-                console.log('🔍 Full data:', JSON.stringify(data, null, 2));
             }
-            
-            console.log('📊 Conversations count:', conversations.length);
-            console.log('📊 Is array:', Array.isArray(conversations));
             
             if (!Array.isArray(conversations) || conversations.length === 0) {
                 container.append('<div class="no-conversations"><p>No conversations found</p></div>');
@@ -476,34 +428,21 @@
             }
             
             conversations.forEach(function(conversation, index) {
-                console.log('🔍 Conversation', index + 1, ':', conversation);
-                console.log('📋 Keys:', Object.keys(conversation));
-                console.log('📋 Metadata:', conversation.metadata);
-                console.log('📋 Tags:', conversation.tags);
-                console.log('📋 Notes:', conversation.adminNotes);
-                
                 var tags = [];
                 var notes = [];
-                
+
                 if (conversation.metadata?.tags) {
                     tags = conversation.metadata.tags;
-                    console.log('✅ Tags from metadata:', tags);
                 }
                 if (conversation.metadata?.adminNotes) {
                     notes = conversation.metadata.adminNotes;
-                    console.log('✅ Notes from metadata:', notes);
                 }
                 if (conversation.tags && tags.length === 0) {
                     tags = conversation.tags;
-                    console.log('✅ Tags from root:', tags);
                 }
                 if (conversation.adminNotes && notes.length === 0) {
                     notes = conversation.adminNotes;
-                    console.log('✅ Notes from root:', notes);
                 }
-                
-                console.log('🏷️ Final tags:', tags);
-                console.log('📝 Final notes:', notes);
 
                 // CRITICAL FIX: Use pre-computed values from PHP if available, fallback to JS calculation
                 // PHP now sends statusLabel and timeAgo pre-computed to avoid any JS conversion issues
@@ -523,24 +462,11 @@
                 // Use PHP pre-computed statusLabel, fallback to JS calculation
                 var statusLabel = conversation.statusLabel || self.getStatusLabel(status);
 
-                // Debug: Log what we received from PHP
-                console.log('🔍 PHP pre-computed values:', {
-                    phpTimeAgo: conversation.timeAgo,
-                    phpStatus: conversation.status,
-                    phpStatusLabel: conversation.statusLabel,
-                    finalTimeAgo: timeAgo,
-                    finalStatus: status,
-                    finalStatusLabel: statusLabel
-                });
-
                 // ✅ FIX: Extract user info - check ALL possible paths for name AND email
                 var userName = conversation.userName || conversation.userInfo?.userName || conversation.user?.name || conversation.user?.userName || null;
                 // ✅ CRITICAL FIX: Check ALL possible email paths
                 var userEmail = conversation.userEmail || conversation.userInfo?.userEmail || conversation.userInfo?.email || conversation.user?.email || conversation.email || null;
                 var userId = conversation.userId || null;
-
-                // 🔍 DEBUG: Log extraction
-                console.log('🔍 List User Info:', { userName, userEmail, userId, raw: conversation });
 
                 // Build display name: prefer actual name, fallback to email, then userId, then Anonymous
                 var displayName = userName;
@@ -581,22 +507,16 @@
                     couponsCount: Array.isArray(conversation.coupons) ? conversation.coupons.length : 0
                 };
 
-                console.log('🎨 Final template data:', templateData);
-
                 try {
                     var html;
                     if (self.templates.conversation) {
-                        console.log('📝 Using Handlebars template');
                         html = self.templates.conversation(templateData);
                     } else {
-                        console.log('📝 Using fallback generateConversationHTML');
                         html = self.generateConversationHTML(templateData);
                     }
-                    console.log('📄 Generated HTML preview:', html.substring(0, 500));
                     container.append(html);
-                    console.log('✅ Conversation rendered');
                 } catch (error) {
-                    console.error('❌ Render error:', error);
+                    console.error('Render error for conversation:', error);
                     container.append('<div class="conversation-error">Error rendering conversation</div>');
                 }
             });
@@ -625,13 +545,10 @@
             $.post(convertyBotConversations.ajaxurl, data)
                 .done(function(response) {
                     $('#conversationViewer .messages-loading').hide();
-                    
-                    console.log('🌐 Conversation loaded - Messages:', response.data && response.data.messages ? response.data.messages.length : 0);
-                    
+
                     if (response.success) {
                         self.renderConversationDetails(response.data);
                     } else {
-                        console.error('❌ AJAX Response failed:', response);
                         self.showError((response && response.data && response.data.error) || (convertyBotConversations.strings && convertyBotConversations.strings.error) || 'An error occurred loading conversation');
                     }
                 })
@@ -644,54 +561,36 @@
         // Render conversation details and messages
         renderConversationDetails: function(data) {
             var self = this;
-            console.log('🔍 renderConversationDetails data:', data);
-            
+
             var sessionData = data.session || data;
-            console.log('📋 Session data:', sessionData);
-            console.log('📋 Data keys:', Object.keys(data));
-            
+
             var notes = [];
             var tags = [];
-            
+
             // Check all possible locations for tags and notes
-            console.log('🔍 Checking for notes and tags in data structure...');
-            console.log('🔍 data.adminNotes:', data.adminNotes);
-            console.log('🔍 data.tags:', data.tags);
-            console.log('🔍 data.metadata:', data.metadata);
-            console.log('🔍 sessionData.metadata:', sessionData?.metadata);
-            
             if (data.adminNotes && Array.isArray(data.adminNotes)) {
                 notes = data.adminNotes;
-                console.log('✅ Notes from data.adminNotes:', notes);
             }
-            
+
             if (data.tags && Array.isArray(data.tags)) {
                 tags = data.tags;
-                console.log('✅ Tags from data.tags:', tags);
             }
-            
+
             if (data.metadata?.adminNotes && notes.length === 0) {
                 notes = data.metadata.adminNotes;
-                console.log('✅ Notes from data.metadata:', notes);
             }
-            
+
             if (data.metadata?.tags && tags.length === 0) {
                 tags = data.metadata.tags;
-                console.log('✅ Tags from data.metadata:', tags);
             }
-            
+
             if (sessionData?.metadata?.adminNotes && notes.length === 0) {
                 notes = sessionData.metadata.adminNotes;
-                console.log('✅ Notes from sessionData.metadata:', notes);
             }
-            
+
             if (sessionData?.metadata?.tags && tags.length === 0) {
                 tags = sessionData.metadata.tags;
-                console.log('✅ Tags from sessionData.metadata:', tags);
             }
-            
-            console.log('🏷️ Final tags:', tags);
-            console.log('📝 Final notes:', notes);
             
             // Render conversation info
             var metaHtml = '';
@@ -712,19 +611,6 @@
             if (!wpUserId && sessionData.userInfo?.wpUserId) {
                 wpUserId = String(sessionData.userInfo.wpUserId);
             }
-
-            // 🔍 DEBUG: Log all extracted values
-            console.log('🔍 User Info Extraction:', {
-                firstName: firstName,
-                lastName: lastName,
-                userName: userName,
-                userEmail: userEmail,
-                userId: userId,
-                wpUserId: wpUserId,
-                isGuest: isGuest,
-                rawSessionData: sessionData,
-                rawData: data
-            });
 
             // ✅ FIX: Build display name with priority: firstName+lastName → userName → email
             var displayName = null;
@@ -789,7 +675,6 @@
 
             // ✅ NEW: Fetch WordPress user info if we have wpUserId but no displayName
             if (shouldFetchUserInfo && wpUserId) {
-                console.log('🔄 Fetching WordPress user info for wpUserId:', wpUserId);
                 $.ajax({
                     url: convertyBotConversations.ajax_url,
                     type: 'GET',
@@ -798,19 +683,15 @@
                         wpUserId: wpUserId
                     },
                     success: function(response) {
-                        console.log('✅ WordPress user info response:', response);
                         if (response.success && response.data) {
                             var fetchedName = response.data.displayName || response.data.userName || response.data.userLogin;
-                            var fetchedEmail = response.data.userEmail;
                             if (fetchedName) {
                                 var $nameElement = $('#' + userNameElementId);
                                 $nameElement.html('<strong>👤 Name:</strong> ' + fetchedName);
-                                console.log('✅ Updated user name display to:', fetchedName);
                             }
                         }
                     },
                     error: function(xhr, status, error) {
-                        console.log('⚠️ Failed to fetch WordPress user info:', error);
                         // Keep showing "WordPress User #X" as fallback
                         var $nameElement = $('#' + userNameElementId);
                         $nameElement.html('<strong>👤 User:</strong> WordPress User #' + wpUserId);
@@ -820,9 +701,7 @@
 
             var messagesContainer = $('#messagesContainer');
             messagesContainer.empty();
-            
-            console.log('🔍 Messages count:', data.messages ? data.messages.length : 0);
-            
+
             if (data.messages && data.messages.length > 0) {
                 data.messages.sort(function(a, b) {
                     var dateA = new Date(a.createdAt || a.timestamp);
@@ -868,7 +747,7 @@
                         }
                         messagesContainer.append(html);
                     } catch (error) {
-                        console.error('❌ Message render error:', error);
+                        console.error('Message render error:', error);
                         messagesContainer.append('<div class="message-error">Error rendering message</div>');
                     }
                 });
@@ -881,13 +760,11 @@
         
         renderAdminNotes: function(notes, tags) {
             var self = this;
-            console.log('🔍 renderAdminNotes - Notes:', notes, 'Tags:', tags);
-            
+
             var container = $('#notesContainer');
             container.empty();
-            
+
             if (tags && tags.length > 0) {
-                console.log('🏷️ Rendering tags:', tags);
                 var tagsHtml = '<div class="tags-section" style="background: #f0f8ff; padding: 15px; border-radius: 5px; margin: 10px 0; border-left: 4px solid #0066cc;">';
                 tagsHtml += '<h4 style="margin: 0 0 10px 0; color: #0066cc;">🏷️ Tags (' + tags.length + ')</h4>';
                 tagsHtml += '<div class="tags-list" style="display: flex; flex-wrap: wrap; gap: 5px;">';
@@ -899,11 +776,9 @@
             }
             
             if (notes && notes.length > 0) {
-                console.log('📝 Rendering notes:', notes);
                 var notesHtml = '<div class="notes-section" style="background: #f9f9f9; padding: 15px; border-radius: 5px; margin: 10px 0; border-left: 4px solid #0073aa;">';
                 notesHtml += '<h4 style="margin: 0 0 10px 0; color: #0073aa;">📝 Admin Notes (' + notes.length + ')</h4>';
                 notes.forEach(function(note, index) {
-                    console.log('📝 Rendering note ' + (index + 1) + ':', note);
                     notesHtml += '<div class="note-item" style="background: white; padding: 10px; margin: 8px 0; border-radius: 3px; border: 1px solid #ddd;">';
                     notesHtml += '<div class="note-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 12px; color: #666;">';
                     // Format the author name to be more readable
@@ -934,7 +809,6 @@
                 notesHtml += '</div>';
                 container.append(notesHtml);
             } else {
-                console.log('📝 No notes to display');
                 container.append('<div class="no-notes" style="text-align: center; padding: 20px; color: #666; background: #f9f9f9; border-radius: 5px;"><p>📝 No admin notes yet.</p></div>');
             }
         },
@@ -977,7 +851,6 @@
             else {
                 // Export all conversations from backend, not just visible ones
                 exportAll = true;
-                console.log('📤 Export All mode - will fetch all conversations from server');
             }
 
             if (!exportAll && conversationIds.length === 0) {
@@ -1007,33 +880,20 @@
                 include_notes: includeOptions.notes
             };
 
-            console.log('📤 Export request data:', data);
-
             $.post(convertyBotConversations.ajaxurl, data)
                 .done(function(response) {
-                    console.log('📥 Export response:', response);
-                    console.log('📥 Export response.data:', response.data);
-                    console.log('📥 Export response.data.conversations:', response.data ? response.data.conversations : 'N/A');
-
                     if (response.success && response.data) {
                         // Create download from the received data
                         var exportData = response.data;
                         var filename, content, mimeType;
 
-                        console.log('📦 Export data object:', exportData);
-                        console.log('📦 Has conversations?', !!exportData.conversations);
-                        console.log('📦 Conversations count:', exportData.conversations ? exportData.conversations.length : 0);
-
                         if (exportData.downloadUrl) {
                             // If backend provides a download URL, use it
-                            console.log('🔗 Using download URL:', exportData.downloadUrl);
                             window.open(exportData.downloadUrl, '_blank');
                         } else if (exportData.conversations && exportData.conversations.length > 0) {
                             // Create file from data
                             var formatType = exportData.format || format;
                             var timestamp = new Date().toISOString().slice(0, 10);
-
-                            console.log('📝 Creating file with format:', formatType);
 
                             if (formatType === 'json') {
                                 content = JSON.stringify(exportData.conversations, null, 2);
@@ -1054,8 +914,6 @@
                                 filename = 'conversations-export-' + timestamp + '.json';
                             }
 
-                            console.log('📁 File details:', { filename: filename, mimeType: mimeType, contentLength: content.length });
-
                             // Trigger download
                             try {
                                 var blob = new Blob([content], { type: mimeType + ';charset=utf-8' });
@@ -1065,22 +923,19 @@
                                 link.download = filename;
                                 link.style.display = 'none';
                                 document.body.appendChild(link);
-                                console.log('📥 Triggering download...');
                                 link.click();
 
                                 // Small delay before cleanup
                                 setTimeout(function() {
                                     document.body.removeChild(link);
                                     URL.revokeObjectURL(url);
-                                    console.log('✅ Download triggered successfully');
                                 }, 100);
                             } catch (downloadError) {
-                                console.error('❌ Download error:', downloadError);
+                                console.error('Download error:', downloadError);
                                 self.showError('Failed to create download: ' + downloadError.message);
                                 return;
                             }
                         } else {
-                            console.warn('⚠️ No conversations in export data');
                             self.showError('No conversations data received from server');
                             return;
                         }
@@ -1088,12 +943,10 @@
                         self.showSuccess((convertyBotConversations.strings && convertyBotConversations.strings.export_success) || 'Export completed successfully! Downloaded ' + (exportData.count || conversationIds.length) + ' conversations.');
                         self.hideExportModal();
                     } else {
-                        console.error('❌ Export failed:', response);
                         self.showError((response && response.data) || (convertyBotConversations.strings && convertyBotConversations.strings.export_error) || 'Export failed');
                     }
                 })
                 .fail(function(xhr, status, error) {
-                    console.error('❌ Export AJAX failed:', status, error);
                     self.showError((convertyBotConversations.strings && convertyBotConversations.strings.export_error) || 'Export failed: ' + error);
                 })
                 .always(function() {
@@ -1287,7 +1140,7 @@
                     }
                 })
                 .fail(function() {
-                    console.warn('Failed to load current tags');
+                    // Failed to load current tags
                 });
         },
         
@@ -1325,8 +1178,7 @@
                 tags: tags,
                 priority: priority
             };
-            
-            console.log('📤 Quick note data:', data);
+
             $('#saveQuickNote').prop('disabled', true).text('Saving...');
             
             $.post(convertyBotConversations.ajaxurl, data)
@@ -1406,19 +1258,14 @@
             };
             
             $('#saveNote').prop('disabled', true).text('Saving...');
-            
-            console.log('📤 Sending note data:', data);
-            console.log('📤 AJAX URL:', convertyBotConversations.ajaxurl);
+
             $.post(convertyBotConversations.ajaxurl, data)
                 .done(function(response) {
-                    console.log('💾 Note save response:', response);
-                    console.log('💾 Response type:', typeof response);
                     if (response.success) {
                         self.showSuccess((convertyBotConversations.strings && convertyBotConversations.strings.note_saved) || 'Note saved successfully');
                         self.hideAddNoteForm();
-                        
+
                         // Force reload conversation data
-                        console.log('🔄 Reloading conversation after note save...');
                         setTimeout(function() {
                             self.viewConversation(self.config.currentConversationId);
                         }, 500);
@@ -1467,13 +1314,11 @@
             
             $.post(convertyBotConversations.ajaxurl, data)
                 .done(function(response) {
-                    console.log('🏷️ Tag save response:', response);
                     if (response.success) {
                         self.showSuccess('Tags saved successfully');
                         self.hideAddTagForm();
-                        
+
                         // Force reload conversation data
-                        console.log('🔄 Reloading conversation after tag save...');
                         setTimeout(function() {
                             self.viewConversation(self.config.currentConversationId);
                         }, 500);
@@ -1647,7 +1492,6 @@
         getStatusLabel: function(status) {
             // Ensure status is a string
             if (typeof status !== 'string') {
-                console.warn('getStatusLabel received non-string status:', status);
                 status = 'active';
             }
 
@@ -1662,7 +1506,6 @@
             };
 
             var result = labels[status] || status.charAt(0).toUpperCase() + status.slice(1);
-            console.log('getStatusLabel:', status, '->', result);
             return result;
         },
         
@@ -1697,9 +1540,7 @@
         },
 
         formatTimeAgo: function(timestamp) {
-            console.log('formatTimeAgo input:', timestamp, 'type:', typeof timestamp);
             if (!timestamp) {
-                console.warn('formatTimeAgo: timestamp is falsy, returning Just now');
                 return 'Just now';
             }
             
@@ -1877,11 +1718,8 @@
         
         updatePagination: function(pagination) {
             if (!pagination) {
-                console.log('⚠️ updatePagination: no pagination data');
                 return;
             }
-
-            console.log('📄 updatePagination called with:', pagination);
 
             this.config.totalConversations = pagination.total;
             this.config.totalPages = pagination.totalPages;
@@ -1889,12 +1727,6 @@
             if (pagination.currentPage) {
                 this.config.currentPage = pagination.currentPage;
             }
-
-            console.log('📄 Updated config:', {
-                currentPage: this.config.currentPage,
-                totalPages: this.config.totalPages,
-                totalConversations: this.config.totalConversations
-            });
 
             var paginationHtml = '';
 

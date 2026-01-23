@@ -14,18 +14,6 @@
 (function(window, document) {
     'use strict';
 
-    // ✅ FIX Bug 6: Disable console logs in production mode
-    // Check if convertyBotTrackingConfig.debug is true before logging
-    const isDebugMode = typeof window.convertyBotTrackingConfig !== 'undefined' && window.convertyBotTrackingConfig.debug === true;
-    if (!isDebugMode) {
-        const noop = function() {};
-        // Store originals for potential restoration
-        window._engagementSDKOriginalConsole = { log: console.log, info: console.info, debug: console.debug };
-        console.log = noop;
-        console.info = noop;
-        console.debug = noop;
-    }
-
     // SDK Configuration
     const DEFAULT_CONFIG = {
         apiEndpoint: '/wp-json/convertybot/v1',
@@ -52,19 +40,11 @@
 
     class EngagementTrackingSDK {
         constructor(config = {}) {
-            console.log('[EngagementSDK DEBUG] Received config:', config);
-            console.log('[EngagementSDK DEBUG] config.userId:', config.userId);
-            console.log('[EngagementSDK DEBUG] config.siteId:', config.siteId);
-
             this.config = { ...DEFAULT_CONFIG, ...config };
             this.sessionId = null;
             // ✅ FIX: Check window.convertyBotGuestId if config.userId is null (race condition fix)
             this.userId = this.config.userId || window.convertyBotGuestId || null;
             this.siteId = this.config.siteId || null;  // Initialize from config
-
-            console.log('[EngagementSDK DEBUG] After init - this.userId:', this.userId);
-            console.log('[EngagementSDK DEBUG] After init - window.convertyBotGuestId:', window.convertyBotGuestId);
-            console.log('[EngagementSDK DEBUG] After init - this.siteId:', this.siteId);
 
             this.eventBuffer = [];
             this.isTrackingEnabled = false;
@@ -92,23 +72,12 @@
 
         async init() {
             try {
-                console.log('🚀 [EngagementSDK] Starting initialization...', {
-                    apiEndpoint: this.config.apiEndpoint,
-                    siteId: this.config.siteId,
-                    batchSize: this.config.batchSize,
-                    flushInterval: this.config.flushInterval
-                });
-
                 // Check privacy compliance
                 await this.checkPrivacyCompliance();
 
                 if (!this.isTrackingEnabled) {
-                    console.warn('⚠️ [EngagementSDK] Tracking disabled due to privacy settings');
-                    this.log('Tracking disabled due to privacy settings');
                     return;
                 }
-
-                console.log('✅ [EngagementSDK] Privacy check passed, tracking enabled');
 
                 // Initialize session
                 await this.initializeSession();
@@ -121,21 +90,8 @@
                 this.startPeriodicFlush();
                 this.trackPageView();
 
-                console.log('🎉 [EngagementSDK] Initialization complete!', {
-                    sessionId: this.sessionId,
-                    userId: this.userId,
-                    siteId: this.siteId,
-                    trackingEnabled: this.isTrackingEnabled
-                });
-
-                this.log('Engagement tracking initialized', {
-                    sessionId: this.sessionId,
-                    userId: this.userId
-                });
-
             } catch (error) {
-                console.error('❌ [EngagementSDK] Failed to initialize', error);
-                this.log('Failed to initialize tracking SDK', error);
+                console.error('[EngagementSDK] Failed to initialize', error);
             }
         }
 
@@ -151,7 +107,6 @@
 
             // Skip consent check if pointing to backend Node.js API
             if (this.config.apiEndpoint && !this.config.apiEndpoint.includes('/wp-json')) {
-                console.log('✅ [EngagementSDK] Using backend API, skipping WordPress consent check');
                 return;
             }
 
@@ -179,31 +134,20 @@
 
         async initializeSession() {
             try {
-                console.log('🔐 [EngagementSDK] Initializing session...');
-
                 // Get existing session or create new one
                 const existingSession = this.getSessionFromStorage();
 
                 if (existingSession) {
-                    console.log('✅ [EngagementSDK] Found existing session', {
-                        sessionId: existingSession.sessionId,
-                        userId: existingSession.userId,
-                        lastActivity: new Date(existingSession.lastActivity).toLocaleString()
-                    });
-
                     // Update session with current userId and siteId from config if they're missing
                     if (!existingSession.userId && this.userId) {
-                        console.log('🔄 [EngagementSDK] Updating session with userId from config:', this.userId);
                         existingSession.userId = this.userId;
                     }
                     if (!existingSession.siteId && this.siteId) {
-                        console.log('🔄 [EngagementSDK] Updating session with siteId from config:', this.siteId);
                         existingSession.siteId = this.siteId;
                     }
 
                     var sessionData = existingSession;
                 } else {
-                    console.log('🆕 [EngagementSDK] No existing session, creating new one...');
                     var sessionData = await this.createNewSession();
                 }
 
@@ -214,30 +158,17 @@
 
                 this.saveSessionToStorage(sessionData);
 
-                console.log('✅ [EngagementSDK] Session initialized successfully', {
-                    sessionId: this.sessionId,
-                    userId: this.userId,
-                    siteId: this.siteId
-                });
-
                 // Start real-time tracking
                 await this.startRealTimeTracking();
 
             } catch (error) {
-                console.error('❌ [EngagementSDK] Failed to initialize session', error);
-                this.log('Failed to initialize session', error);
+                console.error('[EngagementSDK] Failed to initialize session', error);
                 throw error;
             }
         }
 
         async createNewSession() {
             const deviceInfo = this.getDeviceInfo();
-
-            console.log('📝 [EngagementSDK] Creating new session on server', {
-                endpoint: this.config.apiEndpoint + '/tracking/session',
-                deviceInfo: deviceInfo,
-                url: window.location.href
-            });
 
             const response = await this.makeRequest('/tracking/session', {
                 method: 'POST',
@@ -255,8 +186,6 @@
                     timestamp: new Date().toISOString()
                 }
             });
-
-            console.log('✅ [EngagementSDK] Session created successfully', response.data);
 
             return response.data;
         }
@@ -303,7 +232,7 @@
                     }
                 }
             } catch (error) {
-                this.log('Failed to get session from storage', error);
+                // Silent fail for storage retrieval
             }
             return null;
         }
@@ -316,7 +245,7 @@
                 };
                 localStorage.setItem('convertybot_session', JSON.stringify(dataToStore));
             } catch (error) {
-                this.log('Failed to save session to storage', error);
+                // Silent fail for storage save
             }
         }
 
@@ -332,12 +261,11 @@
                 });
 
                 this.abTestAssignments = response.data || {};
-                
+
                 // Store assignments for consistent experience
                 localStorage.setItem('convertybot_ab_tests', JSON.stringify(this.abTestAssignments));
 
             } catch (error) {
-                this.log('Failed to get A/B test assignments', error);
                 // Try to load from storage
                 try {
                     const stored = localStorage.getItem('convertybot_ab_tests');
@@ -677,7 +605,6 @@
 
         trackEvent(eventData) {
             if (!this.isTrackingEnabled) {
-                console.warn('⚠️ [EngagementSDK] Tracking disabled - event not tracked', eventData);
                 return;
             }
 
@@ -692,24 +619,10 @@
 
             this.eventBuffer.push(event);
 
-            console.log('🎯 [EngagementSDK] Event tracked', {
-                type: event.type,
-                sessionId: this.sessionId,
-                bufferSize: this.eventBuffer.length,
-                willFlush: this.eventBuffer.length >= this.config.batchSize,
-                eventData: event
-            });
-
             // Flush if buffer is full
             if (this.eventBuffer.length >= this.config.batchSize) {
-                console.log('📦 [EngagementSDK] Buffer full, triggering flush', {
-                    bufferSize: this.eventBuffer.length,
-                    batchSize: this.config.batchSize
-                });
                 this.flush();
             }
-
-            this.log('Event tracked', event);
         }
 
         trackPageView() {
@@ -740,8 +653,8 @@
                     url: window.location.href,
                     userAgent: navigator.userAgent
                 }
-            }).catch(error => {
-                this.log('Failed to track product interaction', error);
+            }).catch(() => {
+                // Silent fail for product interaction tracking
             });
         }
 
@@ -755,8 +668,8 @@
                     timestamp: new Date().toISOString(),
                     ...conversionData
                 }
-            }).catch(error => {
-                this.log('Failed to track conversion', error);
+            }).catch(() => {
+                // Silent fail for conversion tracking
             });
         }
 
@@ -784,7 +697,7 @@
                     }
                 });
             } catch (error) {
-                this.log('Failed to start real-time tracking', error);
+                // Silent fail for real-time tracking start
             }
         }
 
@@ -792,17 +705,9 @@
             if (this.eventBuffer.length === 0) return;
 
             const events = this.eventBuffer.splice(0);
-            const eventTypes = events.map(e => e.type).join(', ');
-
-            console.log('📤 [EngagementSDK] Sending batch events to server', {
-                count: events.length,
-                types: eventTypes,
-                sessionId: this.sessionId,
-                endpoint: this.config.apiEndpoint + '/tracking/events/batch'
-            });
 
             try {
-                const response = await this.makeRequest('/tracking/events/batch', {
+                await this.makeRequest('/tracking/events/batch', {
                     method: 'POST',
                     data: {
                         events,
@@ -813,21 +718,7 @@
                     }
                 });
 
-                console.log('✅ [EngagementSDK] Batch events sent successfully', {
-                    count: events.length,
-                    response: response
-                });
-
-                this.log('Flushed events successfully', { count: events.length });
-
             } catch (error) {
-                console.error('❌ [EngagementSDK] Failed to send batch events', {
-                    error: error.message,
-                    count: events.length,
-                    eventTypes: eventTypes
-                });
-
-                this.log('Failed to flush events', error);
                 // Re-add events to buffer for retry
                 this.eventBuffer.unshift(...events);
             }
@@ -1100,45 +991,9 @@
         }
 
         generateId() {
-            return 'xxxx-xxxx-xxxx'.replace(/[x]/g, () => 
+            return 'xxxx-xxxx-xxxx'.replace(/[x]/g, () =>
                 (Math.random() * 16 | 0).toString(16)
             );
-        }
-
-        log(message, data = null) {
-            // Always log tracking events for visibility (use debug flag for internal details only)
-            const isImportantEvent = message.includes('initialized') ||
-                                     message.includes('Session') ||
-                                     message.includes('tracked') ||
-                                     message.includes('sent') ||
-                                     message.includes('failed') ||
-                                     message.includes('error');
-
-            if (isImportantEvent || this.config.debug) {
-                const emoji = this.getLogEmoji(message);
-                const timestamp = new Date().toLocaleTimeString();
-
-                if (data) {
-                    console.log(`${emoji} [EngagementSDK ${timestamp}] ${message}`, data);
-                } else {
-                    console.log(`${emoji} [EngagementSDK ${timestamp}] ${message}`);
-                }
-            }
-        }
-
-        getLogEmoji(message) {
-            if (message.includes('initialized') || message.includes('Session created')) return '🚀';
-            if (message.includes('Page view')) return '📄';
-            if (message.includes('Event tracked')) return '🎯';
-            if (message.includes('Click')) return '👆';
-            if (message.includes('Scroll')) return '📜';
-            if (message.includes('Product')) return '🛍️';
-            if (message.includes('Batch')) return '📦';
-            if (message.includes('sent') || message.includes('Sending')) return '📤';
-            if (message.includes('success')) return '✅';
-            if (message.includes('failed') || message.includes('error')) return '❌';
-            if (message.includes('warning')) return '⚠️';
-            return '📊';
         }
 
         // Public API methods

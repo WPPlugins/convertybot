@@ -455,7 +455,6 @@ jQuery(document).ready(function($) {
      */
     function loadAnalyticsCharts() {
         if (typeof Chart === 'undefined') {
-            console.warn('Chart.js not loaded');
             return;
         }
         
@@ -620,13 +619,6 @@ jQuery(document).ready(function($) {
                 .text(chatbotEnabled ? 'Enabled' : 'Disabled');
         }
         
-        // Log the current state for debugging
-        console.log('AI Chatbot Toggle State:', {
-            chatbot_enabled: chatbotEnabled,
-            auto_open: $('#auto_open').is(':checked'),
-            engagement_tracking: $('#engagement_tracking').is(':checked'),
-            sound_enabled: $('#sound_enabled').is(':checked')
-        });
     }
     
     function testApiConnection() {
@@ -839,7 +831,6 @@ jQuery(document).ready(function($) {
             try {
                 conditions = typeof data.conditions === 'string' ? JSON.parse(data.conditions) : data.conditions;
             } catch (e) {
-                console.warn('Failed to parse conditions JSON:', data.conditions);
                 conditions = {};
             }
 

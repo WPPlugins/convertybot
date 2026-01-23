@@ -9,7 +9,6 @@
 
     // Check if tracking config exists
     if (typeof convertyBotTracking === 'undefined') {
-        console.log('[ConvertyBot Tracking] Config not available, skipping basic tracking');
         return;
     }
 
@@ -24,13 +23,10 @@
             if (this.initialized) return;
             this.initialized = true;
 
-            console.log('[ConvertyBot Tracking] Initializing basic tracking...');
-
             // Get session ID from cookie or storage
             this.sessionId = this.getSessionId();
 
             if (!this.sessionId) {
-                console.log('[ConvertyBot Tracking] No session ID found, waiting for chatbot to initialize');
                 // Listen for chatbot session
                 $(document).on('convertybot_session_started', function(e, data) {
                     TrackingModule.sessionId = data.sessionId;
@@ -46,11 +42,6 @@
             this.setupScrollTracking();
             this.setupClickTracking();
             this.setupTimeTracking();
-
-            console.log('[ConvertyBot Tracking] Basic tracking initialized', {
-                sessionId: this.sessionId,
-                pageType: convertyBotTracking.currentPage?.type
-            });
         },
 
         getSessionId: function() {
@@ -205,15 +196,7 @@
             $.ajax({
                 url: convertyBotTracking.ajaxUrl,
                 type: 'POST',
-                data: data,
-                success: function(response) {
-                    if (response.success) {
-                        console.log('[ConvertyBot Tracking] ' + action + ' tracked successfully');
-                    }
-                },
-                error: function(xhr, status, error) {
-                    console.warn('[ConvertyBot Tracking] Failed to track ' + action, error);
-                }
+                data: data
             });
         }
     };

@@ -43,9 +43,6 @@
      * Initialize the page
      */
     function init() {
-        console.log('Initializing Visitor Journeys Dashboard');
-        console.log('Using WordPress AJAX URL:', typeof ajaxurl !== 'undefined' ? ajaxurl : 'Not defined');
-
         // Validate configuration
         if (!validateConfiguration()) {
             showError('Configuration error: WordPress AJAX not available.');
@@ -65,7 +62,6 @@
      */
     function validateConfiguration() {
         if (typeof ajaxurl === 'undefined' || !ajaxurl || ajaxurl.trim() === '') {
-            console.error('WordPress AJAX URL is missing');
             return false;
         }
         return true;
@@ -126,13 +122,9 @@
         $(document).on('click', '.pagination-link', function(e) {
             e.preventDefault();
             const page = $(this).data('page');
-            console.log('[Pagination] Clicked page:', page, 'Current page:', currentFilters.page);
             if (page && page !== currentFilters.page) {
                 currentFilters.page = page;
-                console.log('[Pagination] Loading page:', currentFilters.page);
                 loadSessions();
-            } else {
-                console.log('[Pagination] Same page, not reloading');
             }
         });
     }
@@ -200,9 +192,6 @@
 
         const params = buildDateParams();
 
-        // Debug: log NONCE value
-        console.log('[Overview] NONCE value:', NONCE, 'Config:', config);
-
         activeRequests.overview = $.ajax({
             url: ajaxurl,
             method: 'GET',
@@ -217,8 +206,6 @@
                 if (response.success && response.data) {
                     updateOverviewStats(response.data.overview);
                     $('#stats-overview').slideDown();
-                } else {
-                    console.warn('Unexpected response format:', response);
                 }
             },
             error: function(xhr, status, error) {
@@ -226,16 +213,11 @@
 
                 // Don't retry if request was aborted
                 if (status === 'abort') {
-                    console.log('Overview request aborted');
                     return;
                 }
 
-                console.error('Error loading overview stats:', error, 'Status:', status);
-                console.error('Response:', xhr.responseText);
-
                 // Retry logic for network errors
                 if (retryCount < MAX_RETRIES && (status === 'timeout' || status === 'error')) {
-                    console.log(`Retrying overview stats (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
                     setTimeout(function() {
                         loadOverviewStats(retryCount + 1);
                     }, RETRY_DELAY * (retryCount + 1));
@@ -284,8 +266,6 @@
             nonce: NONCE  // Put nonce LAST to prevent override
         };
 
-        console.log('[Sessions] Request data:', requestData, 'NONCE:', NONCE);
-
         activeRequests.sessions = $.ajax({
             url: ajaxurl,
             method: 'GET',
@@ -295,11 +275,8 @@
                 activeRequests.sessions = null;
                 hideLoading();
 
-                console.log('[Sessions] Response:', response);
-
                 if (response.success && response.data) {
                     sessionsData = response.data;
-                    console.log('[Sessions] Pagination received:', response.data.pagination);
                     renderSessionsList(response.data);
                     renderPagination(response.data.pagination);
 
@@ -309,7 +286,6 @@
                         hideEmptyState();
                     }
                 } else {
-                    console.warn('Unexpected response format:', response);
                     showError('Unexpected data format received.');
                 }
             },
@@ -318,18 +294,14 @@
 
                 // Don't retry if request was aborted
                 if (status === 'abort') {
-                    console.log('Sessions request aborted');
                     hideLoading();
                     return;
                 }
 
-                console.error('Error loading sessions:', error, 'Status:', status);
-                console.error('Response:', xhr.responseText);
                 hideLoading();
 
                 // Retry logic for network errors
                 if (retryCount < MAX_RETRIES && (status === 'timeout' || status === 'error')) {
-                    console.log(`Retrying sessions (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
                     setTimeout(function() {
                         loadSessions(retryCount + 1);
                     }, RETRY_DELAY * (retryCount + 1));
@@ -646,7 +618,6 @@
                     renderJourneyDetails(response.data);
                     $('#journey-content').fadeIn();
                 } else {
-                    console.warn('Unexpected response format:', response);
                     showError('Unexpected data format received.');
                 }
             },
@@ -656,16 +627,11 @@
 
                 // Don't retry if request was aborted
                 if (status === 'abort') {
-                    console.log('Journey request aborted');
                     return;
                 }
 
-                console.error('Error loading journey details:', error, 'Status:', status);
-                console.error('Response:', xhr.responseText);
-
                 // Retry logic for network errors
                 if (retryCount < MAX_RETRIES && (status === 'timeout' || status === 'error')) {
-                    console.log(`Retrying journey details (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
                     setTimeout(function() {
                         loadJourneyDetails(sessionId, retryCount + 1);
                     }, RETRY_DELAY * (retryCount + 1));
@@ -757,12 +723,14 @@
 
         timeline.forEach(function(item) {
             // Filter out empty/whitespace-only insights before checking
-            // Handle undefined, null, or empty arrays
-            const filteredInsights = (item.insights && Array.isArray(item.insights))
-                ? item.insights.filter(function(insight) {
-                    return insight && typeof insight === 'string' && insight.trim().length > 0;
-                })
-                : [];
+            // Handle undefined, null, empty arrays, and non-string values
+            let filteredInsights = [];
+            if (item.insights && Array.isArray(item.insights)) {
+                filteredInsights = item.insights.filter(function(insight) {
+                    // Must be a string and not empty or whitespace-only
+                    return typeof insight === 'string' && insight.trim();
+                });
+            }
 
             const itemData = {
                 pageType: item.pageType || 'other',
@@ -780,8 +748,9 @@
 
             let itemHtml = template;
 
-            // Replace simple variables
+            // Replace simple variables (but NOT {{this}} which is used inside #each loops)
             itemHtml = itemHtml.replace(/\{\{(\w+)\}\}/g, function(match, key) {
+                if (key === 'this') return match; // Preserve {{this}} for #each processing
                 return itemData[key] !== undefined ? itemData[key] : '';
             });
 
@@ -828,9 +797,9 @@
                 // Handle {{#each insights}}
                 content = content.replace(/\{\{#each insights\}\}([\s\S]*?)\{\{\/each\}\}/g, function(match, itemContent) {
                     return data.insights.map(function(insight) {
-                        // Only render if insight text is not empty
-                        if (insight && insight.trim()) {
-                            return itemContent.replace(/\{\{this\}\}/g, insight);
+                        // Only render if insight is a string and not empty
+                        if (typeof insight === 'string' && insight.trim()) {
+                            return itemContent.replace(/\{\{this\}\}/g, escapeHtml(insight));
                         }
                         return '';
                     }).join('');
@@ -841,6 +810,9 @@
             return '';
         });
 
+        // EXTRA: Remove any remaining empty timeline-insights divs
+        html = html.replace(/<div class="timeline-insights">\s*<\/div>/g, '');
+
         // Clean up any remaining template syntax
         html = html.replace(/\{\{#if \w+\}\}/g, '');
         html = html.replace(/\{\{\/if\}\}/g, '');
@@ -849,6 +821,7 @@
 
         return html;
     }
+
 
     /**
      * Render product engagement
@@ -997,9 +970,6 @@
         setTimeout(function() {
             notice.fadeOut(function() { $(this).remove(); });
         }, 10000);
-
-        // Also log to console for debugging
-        console.error('User Error:', message);
     }
 
     /**

@@ -46,13 +46,7 @@
 
         // Verify cookie was set
         const verification = getCookie(name);
-        if (verification === value) {
-            console.log('[Guest ID] ✅ Cookie set successfully:', value);
-            return true;
-        } else {
-            console.error('[Guest ID] ❌ Failed to set cookie. Got:', verification);
-            return false;
-        }
+        return verification === value;
     }
 
     /**
@@ -64,13 +58,11 @@
             let guestId = getCookie(COOKIE_NAME);
 
             if (guestId) {
-                console.log('[Guest ID] 📌 Found in cookie:', guestId);
-
                 // Also sync to localStorage
                 try {
                     localStorage.setItem(GUEST_ID_KEY, guestId);
                 } catch (e) {
-                    console.warn('[Guest ID] Could not sync to localStorage:', e);
+                    // Silent fail for localStorage
                 }
 
                 return guestId;
@@ -80,36 +72,29 @@
             try {
                 guestId = localStorage.getItem(GUEST_ID_KEY);
                 if (guestId) {
-                    console.log('[Guest ID] 📦 Found in localStorage:', guestId);
                     // Create cookie from localStorage value
                     setCookie(COOKIE_NAME, guestId, 365);
                     return guestId;
                 }
             } catch (e) {
-                console.warn('[Guest ID] Could not access localStorage:', e);
+                // Silent fail for localStorage
             }
 
             // Step 3: Generate new guest ID
             guestId = 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-            console.log('[Guest ID] 🆕 Created new ID:', guestId);
 
             // Save to both cookie and localStorage
-            const cookieSuccess = setCookie(COOKIE_NAME, guestId, 365);
+            setCookie(COOKIE_NAME, guestId, 365);
 
             try {
                 localStorage.setItem(GUEST_ID_KEY, guestId);
             } catch (e) {
-                console.warn('[Guest ID] Could not save to localStorage:', e);
-            }
-
-            if (!cookieSuccess) {
-                console.error('[Guest ID] ⚠️ WARNING: Cookie creation failed! Purchase tracking may not work!');
+                // Silent fail for localStorage
             }
 
             return guestId;
 
         } catch (error) {
-            console.error('[Guest ID] Critical error:', error);
             // Return a session-based fallback
             return 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
         }
@@ -125,14 +110,11 @@
         // Double-check cookie exists
         const cookieValue = getCookie(COOKIE_NAME);
         if (cookieValue !== guestId) {
-            console.warn('[Guest ID] Cookie mismatch, forcing recreate...');
             setCookie(COOKIE_NAME, guestId, 365);
         }
 
         // Make guest ID globally available
         window.convertyBotGuestId = guestId;
-
-        console.log('[Guest ID] ✅ Ready:', guestId);
     }
 
     // Execute immediately when script loads

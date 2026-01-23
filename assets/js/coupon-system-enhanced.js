@@ -59,8 +59,6 @@
             
             // Clean up expired coupons on startup
             this.cleanupExpiredCoupons();
-            
-            console.log('Enhanced Coupon System initialized');
         }
         
         loadUserStats() {
@@ -72,7 +70,7 @@
                     this.userStats = { ...this.userStats, ...JSON.parse(stored) };
                 }
             } catch (error) {
-                console.error('Failed to load coupon stats:', error);
+                // Failed to load coupon stats
             }
         }
         
@@ -82,7 +80,7 @@
             try {
                 localStorage.setItem('convertybot_coupon_stats', JSON.stringify(this.userStats));
             } catch (error) {
-                console.error('Failed to save coupon stats:', error);
+                // Failed to save coupon stats
             }
         }
         
@@ -101,7 +99,7 @@
                     });
                 }
             } catch (error) {
-                console.error('Failed to load active coupons:', error);
+                // Failed to load active coupons
             }
         }
         
@@ -112,7 +110,7 @@
                 const coupons = Array.from(this.activeCoupons.values());
                 localStorage.setItem('convertybot_active_coupons', JSON.stringify(coupons));
             } catch (error) {
-                console.error('Failed to save active coupons:', error);
+                // Failed to save active coupons
             }
         }
         
@@ -755,8 +753,6 @@
         
         processCouponApplication(coupon) {
             // This would integrate with your cart/checkout system
-            console.log('Applying coupon:', coupon);
-            
             // Show success message
             if (window.convertyBotChatbot?.showToast) {
                 const savings = this.calculateSavings(coupon);
@@ -1043,11 +1039,6 @@
             const progress = this.getGamificationProgress();
             
             // This would update a gamification widget in the UI
-            console.log('Gamification Status:', {
-                level: currentLevel,
-                progress: progress,
-                stats: this.userStats
-            });
         }
         
         getCurrentGamificationLevel() {

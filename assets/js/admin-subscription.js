@@ -290,7 +290,6 @@ jQuery(document).ready(function($) {
                 billingPeriod: billingPeriod
             },
             success: function(response) {
-                console.log('Upgrade response:', response);
                 if (response.success && response.data) {
                     if (response.data.upgraded) {
                         // Subscription updated directly (existing customer)
@@ -317,7 +316,6 @@ jQuery(document).ready(function($) {
                 }
             },
             error: function(xhr) {
-                console.error('Upgrade API Error:', xhr);
                 var error = convertyBotSubscription.strings.unknownError;
 
                 if (xhr.responseJSON && xhr.responseJSON.error) {
@@ -346,12 +344,6 @@ jQuery(document).ready(function($) {
         var tier = button.data('tier');
         var buttonText = button.html();
         var billingPeriod = $('#billing-period-toggle').is(':checked') ? 'yearly' : 'monthly';
-
-        console.log('Upgrade request:', {
-            tier: tier,
-            billingPeriod: billingPeriod,
-            apiUrl: convertyBotSubscription.apiUrl + '/v1/shops/upgrade'
-        });
 
         // Get tier info for display
         var newTierInfo = tierInfo[tier] || { name: tier, monthlyPrice: '', yearlyPrice: '' };
@@ -391,7 +383,6 @@ jQuery(document).ready(function($) {
             },
             function() {
                 // On cancel - do nothing
-                console.log('Upgrade cancelled by user');
             },
             isDowngrade // isDanger flag for styling
         );

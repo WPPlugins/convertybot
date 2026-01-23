@@ -68,8 +68,6 @@
             this.loadUserPreferences();
             this.initializePersonalization();
             this.setupRealtimeConnection();
-            
-            console.log('Enhanced Product Showcase initialized');
         }
         
         setupUI() {
@@ -1072,8 +1070,7 @@
         
         handleQuickView(productId) {
             // Show quick view modal (would need to be implemented)
-            console.log('Quick view for product:', productId);
-            
+
             // Analytics
             if (window.aiTrack) {
                 window.aiTrack('product_quick_view', {

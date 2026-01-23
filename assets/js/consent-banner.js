@@ -14,24 +14,19 @@
         }
 
         init() {
-            console.log('🍪 [ConsentBanner] Initializing...');
-
             this.banner = $('#convertybot-consent-banner');
             this.settingsBtn = $('#ai-consent-settings-btn');
 
             if (this.banner.length === 0) {
-                console.log('🍪 [ConsentBanner] Banner not found, consent already given');
                 return;
             }
 
             this.bindEvents();
-            console.log('✅ [ConsentBanner] Initialized successfully');
         }
 
         bindEvents() {
             // Accept all button
             $('#ai-consent-accept').on('click', () => {
-                console.log('✅ [ConsentBanner] User accepted all cookies');
                 this.saveConsent({
                     essential: true,
                     functional: true,
@@ -44,7 +39,6 @@
 
             // Reject non-essential button
             $('#ai-consent-reject').on('click', () => {
-                console.log('❌ [ConsentBanner] User rejected non-essential cookies');
                 this.saveConsent({
                     essential: true,
                     functional: false,
@@ -57,7 +51,6 @@
 
             // Save custom preferences button
             $('#ai-consent-save').on('click', () => {
-                console.log('💾 [ConsentBanner] User saving custom preferences');
                 const preferences = {
                     essential: true, // Always true
                     functional: $('#consent-functional').is(':checked'),
@@ -66,20 +59,17 @@
                     personalization: $('#consent-personalization').is(':checked'),
                     advertising: false // Not shown in UI yet
                 };
-                console.log('📋 [ConsentBanner] Custom preferences:', preferences);
                 this.saveConsent(preferences);
             });
 
             // Settings button (to re-open banner)
             this.settingsBtn.on('click', () => {
-                console.log('⚙️ [ConsentBanner] Opening consent settings');
                 this.showBanner();
             });
 
             // Close on overlay click (optional)
             $('.ai-consent-overlay').on('click', (e) => {
                 if ($(e.target).hasClass('ai-consent-overlay')) {
-                    console.log('ℹ️ [ConsentBanner] User clicked overlay, showing reject prompt');
                     // Don't close without action - prompt user to make a choice
                     this.showRejectPrompt();
                 }
@@ -87,8 +77,6 @@
         }
 
         saveConsent(preferences) {
-            console.log('📤 [ConsentBanner] Sending consent to server...', preferences);
-
             $.ajax({
                 url: convertyBotConsent.ajaxUrl,
                 type: 'POST',
@@ -99,7 +87,6 @@
                 },
                 success: (response) => {
                     if (response.success) {
-                        console.log('✅ [ConsentBanner] Consent saved successfully', response.data);
                         this.hideBanner();
                         this.notifyConsentChange(preferences);
 
@@ -108,29 +95,24 @@
 
                         // Reload page to apply consent changes
                         setTimeout(() => {
-                            console.log('🔄 [ConsentBanner] Reloading page to apply consent...');
                             window.location.reload();
                         }, 1000);
                     } else {
-                        console.error('❌ [ConsentBanner] Failed to save consent', response);
                         this.showToast('Failed to save preferences. Please try again.', 'error');
                     }
                 },
                 error: (xhr, status, error) => {
-                    console.error('❌ [ConsentBanner] AJAX error:', error);
                     this.showToast('Network error. Please try again.', 'error');
                 }
             });
         }
 
         showBanner() {
-            console.log('👁️ [ConsentBanner] Showing banner');
             this.banner.removeClass('hidden').css('display', 'flex');
             $('body').css('overflow', 'hidden'); // Prevent scrolling
         }
 
         hideBanner() {
-            console.log('🙈 [ConsentBanner] Hiding banner');
             this.banner.addClass('hidden');
             $('body').css('overflow', ''); // Restore scrolling
         }
@@ -157,8 +139,6 @@
             });
             window.dispatchEvent(event);
 
-            console.log('📢 [ConsentBanner] Consent change event dispatched', preferences);
-
             // Update global tracking SDK if available
             if (window.convertyBotTracker && window.convertyBotTracker.updateConsent) {
                 const consentData = {
@@ -167,7 +147,6 @@
                     consentTimestamp: new Date().toISOString()
                 };
                 window.convertyBotTracker.updateConsent(consentData);
-                console.log('✅ [ConsentBanner] Updated tracking SDK with new consent');
             }
         }
 

@@ -54,8 +54,6 @@ jQuery(document).ready(function($) {
         const ruleId = $(this).data('rule-id');
         const isActive = $(this).is(':checked');
 
-        console.log('Toggle status - Rule ID:', ruleId, 'Is Active:', isActive);
-
         $.ajax({
             url: ajaxurl,
             type: 'POST',
@@ -66,7 +64,6 @@ jQuery(document).ready(function($) {
                 is_active: isActive ? 1 : 0
             },
             success: function(response) {
-                console.log('Toggle response:', response);
                 if (!response.success) {
                     alert('Failed to update rule status: ' + response.data);
                     // Revert toggle
@@ -74,7 +71,6 @@ jQuery(document).ready(function($) {
                 }
             },
             error: function(xhr, status, error) {
-                console.error('Toggle error:', error);
                 alert('Error toggling status: ' + error);
                 // Revert toggle
                 $(`input[data-rule-id="${ruleId}"]`).prop('checked', !isActive);
@@ -170,17 +166,10 @@ jQuery(document).ready(function($) {
                     $('#coupon-rule-modal').hide();
                     location.reload();
                 } else {
-                    console.error('Failed to save rule:', response.data);
                     alert('Failed to save rule: ' + response.data);
                 }
             },
             error: function(xhr, status, error) {
-                console.error('AJAX ERROR:', {
-                    status: status,
-                    error: error,
-                    response: xhr.responseText,
-                    statusCode: xhr.status
-                });
                 alert('AJAX Error: ' + error);
             }
         });
@@ -227,7 +216,7 @@ jQuery(document).ready(function($) {
                 $('#min-clicks').val(conditions.min_clicks || '');
                 $('#min-messages').val(conditions.min_messages || '');
             } catch (e) {
-                console.warn('Failed to parse conditions JSON:', e);
+                // Failed to parse conditions JSON
             }
         }
     }

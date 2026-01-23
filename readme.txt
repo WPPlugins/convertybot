@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 1.0.26
+Stable tag: 1.0.28
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,16 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 
 == Changelog ==
 
+= 1.0.28 =
+* FIXED: Insight badges showing empty in visitor journeys timeline ({{this}} template replacement bug)
+* FIXED: Simple variable replacement was overwriting {{this}} placeholder before #each loop could process it
+
+= 1.0.27 =
+* FIXED: Empty yellow insight badges in visitor journeys timeline
+* ADDED: Debug logging for insights data to diagnose data issues
+* ADDED: Extra cleanup to remove empty timeline-insights divs
+* IMPROVED: Better filtering of non-string and empty insights
+
 = 1.0.26 =
 * FIXED: Chat window not closing when minimize button clicked
 * FIXED: Removed CSS rule that was preventing chat from hiding (display: flex !important)
@@ -358,6 +368,12 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 * More AI models
 
 == Upgrade Notice ==
+
+= 1.0.28 =
+Fix for empty insight badges - The {{this}} template placeholder in visitor journey timelines was being replaced with empty string before the #each loop could process it. Insights now display correctly.
+
+= 1.0.27 =
+Debug update - Added logging to diagnose empty insight badges in visitor journeys. Check browser console for insights data.
 
 = 1.0.26 =
 Critical fix - Chat window can now be properly closed/minimized. Also fixes mobile font sizes and avatar positioning.

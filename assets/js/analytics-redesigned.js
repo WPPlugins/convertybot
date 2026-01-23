@@ -81,10 +81,9 @@ class AnalyticsDashboard {
             this.setupTouchInteractions();
             this.setupKeyboardNavigation();
             
-            console.log('✅ Analytics Dashboard initialized successfully');
             this.announceToScreenReader('Analytics dashboard loaded successfully');
         } catch (error) {
-            console.error('❌ Failed to initialize Analytics Dashboard:', error);
+            console.error('Failed to initialize Analytics Dashboard:', error);
             this.showNotification('Failed to initialize dashboard', 'error');
         }
     }
@@ -228,8 +227,6 @@ class AnalyticsDashboard {
         window.addEventListener('load', () => {
             this.measurePerformance('initial_load', performance.now());
         });
-
-        console.log('📋 Event listeners setup complete');
     }
 
     /**
@@ -266,8 +263,6 @@ class AnalyticsDashboard {
 
         // Check for accessibility preferences
         this.checkAccessibilityPreferences();
-
-        console.log('♿ Accessibility features setup complete');
     }
 
     /**
@@ -362,7 +357,6 @@ class AnalyticsDashboard {
      */
     async initializeCharts() {
         if (typeof Chart === 'undefined') {
-            console.warn('Chart.js not loaded, charts will not be available');
             return;
         }
 
@@ -386,8 +380,6 @@ class AnalyticsDashboard {
             
             const loadTime = performance.now() - startTime;
             this.measurePerformance('charts_init', loadTime);
-            
-            console.log(`📊 Charts initialized in ${loadTime.toFixed(2)}ms`);
         } catch (error) {
             console.error('Failed to initialize charts:', error);
             this.showNotification('Some charts failed to load', 'warning');
@@ -518,7 +510,6 @@ class AnalyticsDashboard {
             });
 
             this.charts.set('revenue', chart);
-            console.log('📈 Revenue chart initialized');
         } finally {
             this.showChartLoading('revenue-chart-loading', false);
         }
@@ -583,7 +574,6 @@ class AnalyticsDashboard {
             });
 
             this.charts.set('funnel', chart);
-            console.log('🔽 Funnel chart initialized');
         } catch (error) {
             console.error('Failed to initialize funnel chart:', error);
         }
@@ -622,7 +612,6 @@ class AnalyticsDashboard {
             });
 
             this.charts.set('aiGauge', chart);
-            console.log('🎯 AI Gauge chart initialized');
         } catch (error) {
             console.error('Failed to initialize AI gauge chart:', error);
         }
@@ -673,7 +662,6 @@ class AnalyticsDashboard {
             });
 
             this.charts.set('device', chart);
-            console.log('📱 Device chart initialized');
         } catch (error) {
             console.error('Failed to initialize device chart:', error);
         }
@@ -729,7 +717,6 @@ class AnalyticsDashboard {
             });
 
             this.charts.set('heatmap', chart);
-            console.log('🔥 Heatmap initialized');
         } catch (error) {
             console.error('Failed to initialize heatmap:', error);
         }
@@ -808,8 +795,6 @@ class AnalyticsDashboard {
                 
                 const loadTime = performance.now() - startTime;
                 this.measurePerformance('data_load', loadTime);
-                
-                console.log(`💾 Dashboard data loaded in ${loadTime.toFixed(2)}ms`);
             } else {
                 throw new Error(response.message || 'Failed to load dashboard data');
             }
@@ -835,8 +820,6 @@ class AnalyticsDashboard {
 
         // Update comparison indicators
         this.updateComparisonIndicators();
-        
-        console.log('📊 Dashboard metrics updated');
     }
 
     /**
@@ -917,7 +900,6 @@ class AnalyticsDashboard {
             this.websocket = new WebSocket(this.options.websocketUrl);
 
             this.websocket.onopen = () => {
-                console.log('🔌 WebSocket connected');
                 this.updateConnectionStatus(true);
                 this.announceToScreenReader('Real-time updates connected');
             };
@@ -932,7 +914,6 @@ class AnalyticsDashboard {
             };
 
             this.websocket.onclose = (event) => {
-                console.log('🔌 WebSocket disconnected:', event.code);
                 this.updateConnectionStatus(false);
                 
                 // Attempt to reconnect after delay
@@ -973,7 +954,6 @@ class AnalyticsDashboard {
         }, this.options.refreshInterval);
 
         this.updateConnectionStatus(true);
-        console.log('⏰ Polling setup complete');
     }
 
     /**
@@ -994,7 +974,7 @@ class AnalyticsDashboard {
                 this.showNotification(data.message, data.level || 'info');
                 break;
             default:
-                console.log('Unknown real-time update type:', data.type);
+                break;
         }
     }
 
@@ -1473,8 +1453,6 @@ class AnalyticsDashboard {
             this.resetPullToRefreshVisual();
             pullDistance = 0;
         }, { passive: true });
-
-        console.log('👆 Touch interactions setup complete');
     }
 
     /**
@@ -1517,8 +1495,6 @@ class AnalyticsDashboard {
                     break;
             }
         });
-
-        console.log('⌨️ Keyboard navigation setup complete');
     }
 
     /**
@@ -1764,8 +1740,6 @@ class AnalyticsDashboard {
                 ...properties
             });
         }
-        
-        console.log('📊 Event tracked:', eventName, properties);
     }
 
     /**
@@ -1938,8 +1912,6 @@ class AnalyticsDashboard {
         if (this.announcer && this.announcer.parentNode) {
             this.announcer.parentNode.removeChild(this.announcer);
         }
-
-        console.log('🧹 Analytics dashboard cleanup complete');
     }
 
     /**
@@ -1997,5 +1969,3 @@ window.ConvertyBotAnalytics.utils = {
         }).format(value / 100);
     }
 };
-
-console.log('🚀 ConvertyBot Analytics Dashboard JavaScript loaded');

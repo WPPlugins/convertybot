@@ -52,8 +52,6 @@ class ComprehensiveAnalyticsDashboard {
         this.setupKeyboardNavigation();
         this.setupTouchInteractions();
         this.setupAccessibilityFeatures();
-
-        console.log('Comprehensive Analytics Dashboard initialized');
     }
 
     /**
@@ -116,8 +114,6 @@ class ComprehensiveAnalyticsDashboard {
 
         // Prevent modal close on content click
         $('.modal-content').on('click', (e) => e.stopPropagation());
-
-        console.log('Event listeners setup complete');
     }
 
     /**
@@ -147,8 +143,6 @@ class ComprehensiveAnalyticsDashboard {
         this.initializeCategoryPerformanceChart();
         this.initializeBehavioralPatternsChart();
         this.initializeForecastChart();
-
-        console.log('Charts initialization complete');
     }
 
     /**
@@ -927,7 +921,6 @@ class ComprehensiveAnalyticsDashboard {
             this.websocket = new WebSocket(this.config.websocketUrl);
 
             this.websocket.onopen = () => {
-                console.log('WebSocket connection established');
                 this.updateRealTimeStatus(true);
             };
 
@@ -937,7 +930,6 @@ class ComprehensiveAnalyticsDashboard {
             };
 
             this.websocket.onclose = () => {
-                console.log('WebSocket connection closed');
                 this.updateRealTimeStatus(false);
                 // Attempt to reconnect after 5 seconds
                 setTimeout(() => this.setupWebSocket(), 5000);
@@ -964,8 +956,6 @@ class ComprehensiveAnalyticsDashboard {
         this.refreshTimer = setInterval(() => {
             this.updateRealTimeMetrics();
         }, this.config.refreshInterval);
-
-        console.log('Polling setup complete');
     }
 
     /**
@@ -983,7 +973,7 @@ class ComprehensiveAnalyticsDashboard {
                 this.updateChartWithNewData(data.chartId, data.data);
                 break;
             default:
-                console.log('Unknown real-time update type:', data.type);
+                break;
         }
     }
 
@@ -1464,8 +1454,6 @@ class ComprehensiveAnalyticsDashboard {
      */
     showMetricDrillDown(metricType) {
         // This would typically show a modal with detailed breakdown
-        console.log('Showing drill-down for:', metricType);
-        
         if (window.aiTrack) {
             window.aiTrack('metric_drill_down', { metric: metricType });
         }
@@ -1677,8 +1665,6 @@ class ComprehensiveAnalyticsDashboard {
         // Remove event listeners
         document.removeEventListener('keydown', this.handleKeydown);
         window.removeEventListener('resize', this.handleResize);
-
-        console.log('Analytics dashboard destroyed');
     }
 }
 

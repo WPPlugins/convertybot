@@ -114,9 +114,7 @@
     
     // Compatibility - ensure products are stored for modal use
     document.addEventListener('DOMContentLoaded', function() {
-        if (window.ConvertyBotChat) {
-            console.log('Product cards handler initialized');
-        }
+        // Handler initialized
     });
     
 })();
