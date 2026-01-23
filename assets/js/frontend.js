@@ -385,8 +385,20 @@
             // Hide chat window
             chatWindow.removeClass('convertybot-visible').css('display', 'none');
 
-            // Show button
-            chatButton.removeClass('convertybot-hidden').show();
+            // Show button - clear ALL inline styles that might have been set by PHP auto_open
+            chatButton.removeClass('convertybot-hidden')
+                .css({
+                    'display': '',
+                    'visibility': '',
+                    'opacity': '',
+                    'width': '',
+                    'height': '',
+                    'position': '',
+                    'left': '',
+                    'overflow': '',
+                    'pointer-events': ''
+                })
+                .show();
 
             this.isOpen = false;
 
