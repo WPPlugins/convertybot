@@ -475,91 +475,97 @@ class ConvertyBot_User_Tracking_Enhanced {
     }
     
     public function track_purchase($order_id) {
-        $tracking_enabled = $this->is_tracking_enabled();
-        $privacy_ok = $this->check_privacy_compliance();
+        try {
+            $tracking_enabled = $this->is_tracking_enabled();
+            $privacy_ok = $this->check_privacy_compliance();
 
-        if (!$tracking_enabled || !$privacy_ok) {
-            return;
-        }
-
-        // IMPORTANT: Validate order_id and get order object
-        if (empty($order_id) || !is_numeric($order_id)) {
-            return;
-        }
-
-        $order = wc_get_order($order_id);
-
-        if (!$order) {
-            return;
-        }
-
-        // IMPORTANT: Prevent duplicate tracking if hook fires multiple times
-        $tracking_key = 'convertybot_tracked_order_' . $order_id;
-        if (get_transient($tracking_key)) {
-            return;
-        }
-
-        // Get session ID (may be null)
-        $session_id = $this->get_current_session_id();
-
-        // Get user ID or customer ID
-        $user_id = get_current_user_id();
-        $customer_id = $order->get_customer_id();
-
-        // Determine user identifier (guest ID, user ID, or customer ID)
-        $user_identifier = null;
-
-        // Try to get guest_id from localStorage via cookie (if frontend sets it)
-        if (isset($_COOKIE['convertybot_guest_id']) && !empty($_COOKIE['convertybot_guest_id'])) {
-            $user_identifier = sanitize_text_field($_COOKIE['convertybot_guest_id']);
-        }
-        // Otherwise use WordPress user ID
-        elseif ($user_id && $user_id > 0) {
-            $user_identifier = 'user_' . $user_id;
-        }
-        // Otherwise use WooCommerce customer ID (MUST be valid integer > 0)
-        elseif ($customer_id && is_numeric($customer_id) && intval($customer_id) > 0) {
-            $user_identifier = 'customer_' . intval($customer_id);
-        }
-        // Last resort: create unique guest ID from order
-        else {
-            // Create a persistent guest identifier from order data
-            $billing_email = $order->get_billing_email();
-            if ($billing_email) {
-                // Use email hash as guest identifier (persistent across orders)
-                $user_identifier = 'guest_email_' . substr(md5($billing_email), 0, 16);
-            } else {
-                // Ultimate fallback: order-based identifier
-                $user_identifier = 'guest_order_' . $order_id;
+            if (!$tracking_enabled || !$privacy_ok) {
+                return;
             }
-        }
 
-        // Build product IDs array
-        $product_ids = array();
-        foreach ($order->get_items() as $item) {
-            $product_ids[] = $item->get_product_id();
-        }
+            // IMPORTANT: Validate order_id and get order object
+            if (empty($order_id) || !is_numeric($order_id)) {
+                return;
+            }
 
-        // Ensure all required fields have valid values (never NULL or empty)
-        $conversion_data = array(
-            'sessionId' => $session_id, // May be null, backend handles it
-            'siteId' => $this->get_site_id(),
-            'userId' => $user_identifier, // Always set (validated above)
-            'orderId' => (string)$order_id, // Guaranteed valid from validation above
-            'customerId' => ($customer_id && is_numeric($customer_id)) ? (int)$customer_id : 0,
-            'conversionValue' => floatval($order->get_total()),
-            'productIds' => $product_ids,
-            'productCount' => count($product_ids),
-            'couponCode' => implode(',', $order->get_coupon_codes()),
-            'paymentMethod' => $order->get_payment_method() ? $order->get_payment_method() : 'unknown',
-            'timestamp' => current_time('c')
-        );
+            $order = wc_get_order($order_id);
 
-        $result = $this->send_to_backend('/tracking/conversion', $conversion_data);
+            if (!$order) {
+                return;
+            }
 
-        if ($result) {
-            // Mark this order as tracked ONLY after successful backend response
+            // IMPORTANT: Prevent duplicate tracking if hook fires multiple times
+            $tracking_key = 'convertybot_tracked_order_' . $order_id;
+            if (get_transient($tracking_key)) {
+                return;
+            }
+
+            // Get session ID (may be null)
+            $session_id = $this->get_current_session_id();
+
+            // Get user ID or customer ID
+            $user_id = get_current_user_id();
+            $customer_id = $order->get_customer_id();
+
+            // Determine user identifier (guest ID, user ID, or customer ID)
+            $user_identifier = null;
+
+            // Try to get guest_id from localStorage via cookie (if frontend sets it)
+            if (isset($_COOKIE['convertybot_guest_id']) && !empty($_COOKIE['convertybot_guest_id'])) {
+                $user_identifier = sanitize_text_field($_COOKIE['convertybot_guest_id']);
+            }
+            // Otherwise use WordPress user ID
+            elseif ($user_id && $user_id > 0) {
+                $user_identifier = 'user_' . $user_id;
+            }
+            // Otherwise use WooCommerce customer ID (MUST be valid integer > 0)
+            elseif ($customer_id && is_numeric($customer_id) && intval($customer_id) > 0) {
+                $user_identifier = 'customer_' . intval($customer_id);
+            }
+            // Last resort: create unique guest ID from order
+            else {
+                // Create a persistent guest identifier from order data
+                $billing_email = $order->get_billing_email();
+                if ($billing_email) {
+                    // Use email hash as guest identifier (persistent across orders)
+                    $user_identifier = 'guest_email_' . substr(md5($billing_email), 0, 16);
+                } else {
+                    // Ultimate fallback: order-based identifier
+                    $user_identifier = 'guest_order_' . $order_id;
+                }
+            }
+
+            // Build product IDs array
+            $product_ids = array();
+            foreach ($order->get_items() as $item) {
+                $product_ids[] = $item->get_product_id();
+            }
+
+            // Ensure all required fields have valid values (never NULL or empty)
+            $conversion_data = array(
+                'sessionId' => $session_id, // May be null, backend handles it
+                'siteId' => $this->get_site_id(),
+                'userId' => $user_identifier, // Always set (validated above)
+                'orderId' => (string)$order_id, // Guaranteed valid from validation above
+                'customerId' => ($customer_id && is_numeric($customer_id)) ? (int)$customer_id : 0,
+                'conversionValue' => floatval($order->get_total()),
+                'productIds' => $product_ids,
+                'productCount' => count($product_ids),
+                'couponCode' => implode(',', $order->get_coupon_codes()),
+                'paymentMethod' => $order->get_payment_method() ? $order->get_payment_method() : 'unknown',
+                'timestamp' => current_time('c')
+            );
+
+            // Use non-blocking mode to not delay thank you page loading
+            $this->send_to_backend('/tracking/conversion', $conversion_data, false);
+
+            // Mark as tracked immediately (we fired the request, even if non-blocking)
             set_transient($tracking_key, true, HOUR_IN_SECONDS);
+
+        } catch (Exception $e) {
+            error_log('ConvertyBot enhanced tracking error: ' . $e->getMessage());
+        } catch (Error $e) {
+            error_log('ConvertyBot enhanced tracking error: ' . $e->getMessage());
         }
     }
     
@@ -623,7 +629,7 @@ class ConvertyBot_User_Tracking_Enhanced {
         return $ip;
     }
     
-    private function send_to_backend($endpoint, $data) {
+    private function send_to_backend($endpoint, $data, $blocking = true) {
         $url = $this->backend_api_url . $endpoint;
 
         // Get API key from correct option and decrypt it
@@ -641,8 +647,13 @@ class ConvertyBot_User_Tracking_Enhanced {
                 'X-API-Key' => $api_key  // Use X-API-Key header like other parts of plugin
             ),
             'timeout' => 10,
+            'blocking' => $blocking, // Can be non-blocking for checkout performance
             'sslverify' => false // Allow self-signed certificates
         ));
+
+        if (!$blocking) {
+            return true; // Non-blocking requests always return true
+        }
 
         if (is_wp_error($response)) {
             return false;

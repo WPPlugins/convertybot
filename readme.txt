@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 1.0.29
+Stable tag: 1.0.31
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,17 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 
 == Changelog ==
 
+= 1.0.31 =
+* FIXED: Checkout "Service Unavailable" error when using AI-generated coupons
+* FIXED: Backend API notification was using encrypted API key instead of decrypted key
+* FIXED: Coupon usage not being properly tracked in MongoDB backend
+* IMPROVED: Added 2-second timeout for backend API calls to prevent checkout hanging
+* IMPROVED: Better error handling for coupon tracking during checkout
+
+= 1.0.30 =
+* FIXED: Fatal error when updating products (wc_get_product_related_posts -> wc_get_related_products)
+* FIXED: Product sync crash on update operation
+
 = 1.0.29 =
 * FIXED: Chat button not reappearing after minimizing chat (inline styles from auto_open were persisting)
 * IMPROVED: Removed all debug console.logs for production-ready clean code
@@ -372,6 +383,9 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 * More AI models
 
 == Upgrade Notice ==
+
+= 1.0.31 =
+Critical fix - Resolves "Service Unavailable" error during checkout when using AI-generated coupons. The backend API notification was using an encrypted API key which caused authentication failures. Coupon usage is now properly tracked in the backend.
 
 = 1.0.29 =
 Critical fix - Chat button now properly reappears after minimizing the chat. Also includes production-ready clean code with all debug console.logs removed.

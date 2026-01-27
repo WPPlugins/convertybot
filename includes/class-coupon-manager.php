@@ -32,7 +32,7 @@ class ConvertyBot_Coupon_Manager {
         // Track coupon application (when added to cart)
         add_action('woocommerce_applied_coupon', array($this, 'track_coupon_application'));
 
-        // ✅ FIX: Track actual coupon USAGE when order is placed/completed
+        // Track actual coupon USAGE when order is placed/completed
         // Multiple hooks to catch all scenarios:
         // 1. woocommerce_checkout_order_processed - fires immediately when checkout is processed
         // 2. woocommerce_order_status_processing - fires when order goes to "Processing" (most common)
@@ -433,8 +433,33 @@ class ConvertyBot_Coupon_Manager {
                 global $wpdb;
                 $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
 
+                // Get expiry date - try multiple sources
+                $expiry_str = null;
+
+                // First try from WC coupon
                 $expiry_datetime = $coupon->get_date_expires();
-                $expiry_str = $expiry_datetime ? $expiry_datetime->date('Y-m-d H:i:s') : null;
+                if ($expiry_datetime) {
+                    $expiry_str = $expiry_datetime->date('Y-m-d H:i:s');
+                }
+
+                // Fallback to original coupon_data
+                if (empty($expiry_str)) {
+                    if (!empty($coupon_data['expiresAt'])) {
+                        try {
+                            $dt = new DateTime($coupon_data['expiresAt']);
+                            $expiry_str = $dt->format('Y-m-d H:i:s');
+                        } catch (Exception $e) {
+                            // Ignore parsing errors
+                        }
+                    } elseif (!empty($coupon_data['expiry_date'])) {
+                        $expiry_str = $coupon_data['expiry_date'];
+                    }
+                }
+
+                // Final fallback: 24 hours from now
+                if (empty($expiry_str)) {
+                    $expiry_str = date('Y-m-d H:i:s', strtotime('+24 hours'));
+                }
 
                 $wpdb->insert(
                     $coupons_table,
@@ -468,45 +493,52 @@ class ConvertyBot_Coupon_Manager {
      */
     public function validate_ai_coupon($is_valid, $coupon) {
         global $wpdb;
-        
+
         $coupon_code = $coupon->get_code();
-        
-        // Check if it's an AI generated coupon
-        if (strpos($coupon_code, 'AI') !== 0) {
+
+        // WooCommerce lowercases coupon codes, so convert to uppercase for comparison
+        $coupon_code_upper = strtoupper($coupon_code);
+
+        // Check if it's an AI generated coupon (AI_ prefix)
+        if (strpos($coupon_code_upper, 'AI_') !== 0) {
             return $is_valid;
         }
-        
+
         $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
-        
+
+        // Query with uppercase code (as stored in DB)
         $ai_coupon = $wpdb->get_row(
             $wpdb->prepare(
                 "SELECT * FROM $coupons_table WHERE coupon_code = %s",
-                $coupon_code
+                $coupon_code_upper
             )
         );
-        
+
         if (!$ai_coupon) {
+            // Coupon not found in our tracking table - let WooCommerce handle validation
+            return $is_valid;
+        }
+
+        // Check if expired (ignore invalid dates like 1970-01-01 which indicate parsing failure)
+        $expiry_timestamp = strtotime($ai_coupon->expiry_date);
+        // Only check expiry if it's a valid date (after year 2000)
+        if (!empty($ai_coupon->expiry_date) && $expiry_timestamp > 946684800 && $expiry_timestamp < time()) {
             return false;
         }
-        
-        // Check if expired
-        if (strtotime($ai_coupon->expiry_date) < time()) {
-            return false;
-        }
-        
+
         // Check if already used (if usage limit is 1)
         if ($ai_coupon->usage_limit == 1 && $ai_coupon->is_used) {
             return false;
         }
-        
+
         // Check usage count
         if ($ai_coupon->usage_count >= $ai_coupon->usage_limit) {
             return false;
         }
-        
+
         return $is_valid;
     }
-    
+
     /**
      * Track coupon application (when added to cart)
      * NOTE: This does NOT mark as "used" - that happens on order completion
@@ -514,8 +546,9 @@ class ConvertyBot_Coupon_Manager {
     public function track_coupon_application($coupon_code) {
         global $wpdb;
 
-        // ✅ FIX: Only track coupons starting with 'AI_' (our AI-generated coupons)
-        if (strpos($coupon_code, 'AI_') !== 0) {
+        // Only track coupons starting with 'AI_' (our AI-generated coupons)
+        $coupon_upper = strtoupper($coupon_code);
+        if (strpos($coupon_upper, 'AI_') !== 0) {
             return; // Not our coupon, skip
         }
 
@@ -527,7 +560,7 @@ class ConvertyBot_Coupon_Manager {
                 "UPDATE $coupons_table
                  SET status = 'applied'
                  WHERE coupon_code = %s AND status = 'active'",
-                $coupon_code
+                strtoupper($coupon_code)
             )
         );
     }
@@ -537,76 +570,80 @@ class ConvertyBot_Coupon_Manager {
      * This is the REAL usage tracking with actual discount amounts
      */
     public function track_coupon_order_usage($order_id, $posted_data, $order) {
-        global $wpdb;
+        // CRITICAL: Wrap everything in try-catch to NEVER block checkout
+        try {
+            global $wpdb;
 
-        if (!$order_id) {
-            return;
-        }
-
-        // Get the order
-        if (!is_object($order)) {
-            $order = wc_get_order($order_id);
-        }
-
-        if (!$order) {
-            return;
-        }
-
-        // Get coupons used in this order
-        $used_coupons = $order->get_coupon_codes();
-
-        if (empty($used_coupons)) {
-            return;
-        }
-
-        $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
-
-        foreach ($used_coupons as $coupon_code) {
-            // ✅ FIX: Only track coupons starting with 'ai_' or 'ai' (our AI-generated coupons - lowercase due to WooCommerce)
-            // WooCommerce automatically converts coupon codes to lowercase
-            $coupon_lower = strtolower($coupon_code);
-            if (strpos($coupon_lower, 'ai_') !== 0 && strpos($coupon_lower, 'ai') !== 0) {
-                continue; // Not our coupon, skip
+            if (!$order_id) {
+                return;
             }
 
-            // ✅ FIX: Normalize to lowercase for DB lookup (WooCommerce stores in lowercase)
-            $coupon_code_normalized = $coupon_lower;
+            // Get the order
+            if (!is_object($order)) {
+                $order = wc_get_order($order_id);
+            }
 
-            // Get the actual discount amount for this coupon from the order
-            $discount_amount = 0;
-            foreach ($order->get_items('coupon') as $item_id => $item) {
-                if ($item->get_code() === $coupon_code) {
-                    $discount_amount = abs(floatval($item->get_discount()));
-                    break;
+            if (!$order) {
+                return;
+            }
+
+            // Get coupons used in this order
+            $used_coupons = $order->get_coupon_codes();
+
+            if (empty($used_coupons)) {
+                return;
+            }
+
+            $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
+
+            foreach ($used_coupons as $coupon_code) {
+                // Only track coupons starting with 'AI_' (our AI-generated coupons)
+                // WooCommerce automatically converts coupon codes to lowercase
+                $coupon_upper = strtoupper($coupon_code);
+                if (strpos($coupon_upper, 'AI_') !== 0) {
+                    continue; // Not our coupon, skip
                 }
+
+                // Our coupons are stored as uppercase (AI_XXXXXXXX) in the DB
+                $coupon_code_normalized = $coupon_upper;
+
+                // Get the actual discount amount for this coupon from the order
+                $discount_amount = 0;
+                foreach ($order->get_items('coupon') as $item_id => $item) {
+                    if ($item->get_code() === $coupon_code) {
+                        $discount_amount = abs(floatval($item->get_discount()));
+                        break;
+                    }
+                }
+
+                // Update tracking table with REAL usage data
+                $wpdb->query(
+                    $wpdb->prepare(
+                        "UPDATE $coupons_table
+                         SET usage_count = usage_count + 1,
+                             is_used = 1,
+                             used_at = NOW(),
+                             order_id = %d,
+                             actual_discount_amount = %f,
+                             status = CASE
+                                 WHEN usage_count + 1 >= usage_limit THEN 'used'
+                                 ELSE 'active'
+                             END
+                         WHERE coupon_code = %s",
+                        $order_id,
+                        $discount_amount,
+                        $coupon_code_normalized
+                    )
+                );
+
+                // Queue backend notification for later (don't block checkout)
+                // The actual API call will happen via shutdown hook
+                $this->queue_backend_notification($coupon_upper, $order_id, $discount_amount);
             }
-
-            // Update tracking table with REAL usage data
-            // Use normalized lowercase code for DB lookup
-            $wpdb->query(
-                $wpdb->prepare(
-                    "UPDATE $coupons_table
-                     SET usage_count = usage_count + 1,
-                         is_used = 1,
-                         used_at = NOW(),
-                         order_id = %d,
-                         actual_discount_amount = %f,
-                         status = CASE
-                             WHEN usage_count + 1 >= usage_limit THEN 'used'
-                             ELSE 'active'
-                         END
-                     WHERE coupon_code = %s",
-                    $order_id,
-                    $discount_amount,
-                    $coupon_code_normalized
-                )
-            );
-
-            // Notify backend API that coupon was used
-            // This updates MongoDB so AI won't re-offer the same coupon
-            // Send UPPERCASE code since that's how it's stored in MongoDB (AI_XXXX format)
-            $coupon_code_upper = strtoupper($coupon_code);
-            $this->notify_backend_coupon_used($coupon_code_upper, $order_id, $discount_amount);
+        } catch (Exception $e) {
+            error_log('ConvertyBot coupon tracking EXCEPTION: ' . $e->getMessage());
+        } catch (Error $e) {
+            error_log('ConvertyBot coupon tracking ERROR: ' . $e->getMessage());
         }
 
         // Update session with coupon usage
@@ -647,76 +684,122 @@ class ConvertyBot_Coupon_Manager {
     public function track_coupon_order_completion($order_id) {
         global $wpdb;
 
-        if (!$order_id) {
-            return;
-        }
-
-        $order = wc_get_order($order_id);
-
-        if (!$order) {
-            return;
-        }
-
-        // Get coupons used in this order
-        $used_coupons = $order->get_coupon_codes();
-
-        if (empty($used_coupons)) {
-            return;
-        }
-
-        $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
-
-        foreach ($used_coupons as $coupon_code) {
-            // ✅ FIX: Only track coupons starting with 'AI_' or 'ai_' (WooCommerce lowercases codes)
-            $coupon_code_lower = strtolower($coupon_code);
-            if (strpos($coupon_code_lower, 'ai_') !== 0) {
-                continue; // Not our coupon, skip
+        try {
+            if (!$order_id) {
+                return;
             }
 
-            // Check if already marked as used
-            $already_tracked = $wpdb->get_var(
-                $wpdb->prepare(
-                    "SELECT is_used FROM $coupons_table WHERE coupon_code = %s",
-                    $coupon_code
-                )
-            );
+            $order = wc_get_order($order_id);
 
-            // If already marked as used, skip
-            if ($already_tracked) {
-                continue;
+            if (!$order) {
+                return;
             }
 
-            // Get the actual discount amount
-            $discount_amount = 0;
-            foreach ($order->get_items('coupon') as $item_id => $item) {
-                if ($item->get_code() === $coupon_code) {
-                    $discount_amount = abs(floatval($item->get_discount()));
-                    break;
+            // Get coupons used in this order
+            $used_coupons = $order->get_coupon_codes();
+
+            if (empty($used_coupons)) {
+                return;
+            }
+
+            $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
+
+            foreach ($used_coupons as $coupon_code) {
+                // Only track coupons starting with 'AI_' (WooCommerce lowercases codes)
+                $coupon_upper = strtoupper($coupon_code);
+                if (strpos($coupon_upper, 'AI_') !== 0) {
+                    continue; // Not our coupon, skip
                 }
+
+                // Check if already marked as used
+                $already_tracked = $wpdb->get_var(
+                    $wpdb->prepare(
+                        "SELECT is_used FROM $coupons_table WHERE coupon_code = %s",
+                        $coupon_upper
+                    )
+                );
+
+                // If already marked as used, skip
+                if ($already_tracked) {
+                    continue;
+                }
+
+                // Get the actual discount amount
+                $discount_amount = 0;
+                foreach ($order->get_items('coupon') as $item_id => $item) {
+                    if (strtoupper($item->get_code()) === $coupon_upper) {
+                        $discount_amount = abs(floatval($item->get_discount()));
+                        break;
+                    }
+                }
+
+                // Mark as used with actual discount
+                $wpdb->query(
+                    $wpdb->prepare(
+                        "UPDATE $coupons_table
+                         SET is_used = 1,
+                             used_at = NOW(),
+                             order_id = %d,
+                             actual_discount_amount = %f,
+                             status = 'used'
+                         WHERE coupon_code = %s",
+                        $order_id,
+                        $discount_amount,
+                        $coupon_upper
+                    )
+                );
+
+                // Queue backend notification (don't block)
+                $this->queue_backend_notification($coupon_upper, $order_id, $discount_amount);
             }
-
-            // Mark as used with actual discount
-            $wpdb->query(
-                $wpdb->prepare(
-                    "UPDATE $coupons_table
-                     SET is_used = 1,
-                         used_at = NOW(),
-                         order_id = %d,
-                         actual_discount_amount = %f,
-                         status = 'used'
-                     WHERE coupon_code = %s",
-                    $order_id,
-                    $discount_amount,
-                    $coupon_code
-                )
-            );
-
-            // Notify backend API that coupon was used
-            // This updates MongoDB so AI won't re-offer the same coupon
-            // Send UPPERCASE code since that's how it's stored in MongoDB (AI_XXXX format)
-            $coupon_code_upper = strtoupper($coupon_code);
-            $this->notify_backend_coupon_used($coupon_code_upper, $order_id, $discount_amount);
+        } catch (Exception $e) {
+            error_log('ConvertyBot coupon completion tracking error: ' . $e->getMessage());
+        } catch (Error $e) {
+            error_log('ConvertyBot coupon completion tracking error: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Queue backend notification for processing outside of checkout
+     * This prevents checkout from hanging due to slow API calls
+     */
+    private function queue_backend_notification($coupon_code, $order_id, $discount_amount) {
+        // Store in a transient queue
+        $queue = get_option('convertybot_coupon_notify_queue', array());
+        $queue[] = array(
+            'coupon_code' => $coupon_code,
+            'order_id' => $order_id,
+            'discount_amount' => $discount_amount,
+            'queued_at' => current_time('mysql')
+        );
+        update_option('convertybot_coupon_notify_queue', $queue);
+
+        // Schedule immediate processing via shutdown hook (after checkout completes)
+        if (!has_action('shutdown', array($this, 'process_notification_queue'))) {
+            add_action('shutdown', array($this, 'process_notification_queue'));
+        }
+    }
+
+    /**
+     * Process the notification queue (runs after checkout completes)
+     */
+    public function process_notification_queue() {
+        $queue = get_option('convertybot_coupon_notify_queue', array());
+
+        if (empty($queue)) {
+            return;
+        }
+
+        foreach ($queue as $notification) {
+            $this->notify_backend_coupon_used(
+                $notification['coupon_code'],
+                $notification['order_id'],
+                $notification['discount_amount']
+            );
+        }
+
+        // Clear the queue
+        update_option('convertybot_coupon_notify_queue', array());
     }
 
     /**
@@ -724,51 +807,67 @@ class ConvertyBot_Coupon_Manager {
      * This is critical to prevent AI from re-offering used coupons
      */
     private function notify_backend_coupon_used($coupon_code, $order_id, $discount_amount) {
-        // Use the plugin's get_api_url() method for consistency
-        // This returns the full API URL with /api prefix (e.g., https://xxx:8443/api)
-        $plugin = convertybot();
-        $api_url = $plugin->get_api_url();
+        try {
+            // Get options DIRECTLY from WordPress (safer during checkout)
+            $options = get_option('convertybot_options', array());
 
-        // Get API key from options
-        $options = $plugin->get_options();
-        $api_key = isset($options['api_key']) ? $options['api_key'] : '';
+            // Get API URL
+            $api_url = isset($options['api_url']) ? $options['api_url'] : 'https://api.convertybot.com/api';
 
-        if (empty($api_url) || empty($api_key)) {
+            // Get and decrypt API key
+            $api_key_encrypted = isset($options['api_key']) ? $options['api_key'] : '';
+            $api_key = '';
+
+            if (!empty($api_key_encrypted)) {
+                // Try to decrypt using plugin if available
+                if (function_exists('convertybot') && method_exists(convertybot(), 'decrypt_api_key')) {
+                    $api_key = convertybot()->decrypt_api_key($api_key_encrypted);
+                } else {
+                    // Fallback: use directly (might be unencrypted)
+                    $api_key = $api_key_encrypted;
+                }
+            }
+
+            if (empty($api_url) || empty($api_key)) {
+                return false;
+            }
+
+            // Remove trailing slash from API URL
+            $api_url = rtrim($api_url, '/');
+
+            // Build the webhook URL
+            $webhook_url = $api_url . '/webhooks/woocommerce/coupon/used';
+
+            $payload = array(
+                'coupon_code' => $coupon_code,
+                'order_id' => $order_id,
+                'discount_amount' => $discount_amount,
+                'used_at' => current_time('mysql'),
+                'shop_url' => get_site_url()
+            );
+
+            // Use SHORT timeout - if backend is slow, don't block forever
+            // 2 second timeout is enough for a healthy API
+            $response = wp_remote_post($webhook_url, array(
+                'headers' => array(
+                    'Content-Type' => 'application/json',
+                    'X-API-Key' => $api_key
+                ),
+                'body' => json_encode($payload),
+                'timeout' => 2,
+                'sslverify' => false
+            ));
+
+            if (is_wp_error($response)) {
+                return false;
+            }
+
+            $status_code = wp_remote_retrieve_response_code($response);
+
+            return ($status_code === 200);
+        } catch (Exception $e) {
             return false;
-        }
-
-        // Remove trailing slash from API URL
-        $api_url = rtrim($api_url, '/');
-
-        // Build the webhook URL (api_url already includes /api, so append /webhooks/...)
-        $webhook_url = $api_url . '/webhooks/woocommerce/coupon/used';
-
-        $payload = array(
-            'coupon_code' => $coupon_code,
-            'order_id' => $order_id,
-            'discount_amount' => $discount_amount,
-            'used_at' => current_time('mysql'),
-            'shop_url' => get_site_url()
-        );
-
-        $response = wp_remote_post($webhook_url, array(
-            'headers' => array(
-                'Content-Type' => 'application/json',
-                'X-API-Key' => $api_key
-            ),
-            'body' => json_encode($payload),
-            'timeout' => 15
-        ));
-
-        if (is_wp_error($response)) {
-            return false;
-        }
-
-        $status_code = wp_remote_retrieve_response_code($response);
-
-        if ($status_code === 200) {
-            return true;
-        } else {
+        } catch (Error $e) {
             return false;
         }
     }

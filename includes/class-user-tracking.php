@@ -333,44 +333,50 @@ class ConvertyBot_User_Tracking {
      * Track purchase
      */
     public function track_purchase($order_id, $posted_data, $order) {
-        $session_id = $this->get_current_session_id();
-        
-        if (!$session_id) {
-            return;
-        }
-        
-        // Mark products as purchased in engagement data
-        foreach ($order->get_items() as $item) {
-            $product_id = $item->get_product_id();
-            
-            $this->update_engagement_data($session_id, $product_id, array(
-                'purchase' => 1
+        try {
+            $session_id = $this->get_current_session_id();
+
+            if (!$session_id) {
+                return;
+            }
+
+            // Mark products as purchased in engagement data
+            foreach ($order->get_items() as $item) {
+                $product_id = $item->get_product_id();
+
+                $this->update_engagement_data($session_id, $product_id, array(
+                    'purchase' => 1
+                ));
+            }
+
+            // Update session with conversion data
+            global $wpdb;
+
+            $sessions_table = $wpdb->prefix . 'convertybot_chat_sessions';
+
+            $wpdb->update(
+                $sessions_table,
+                array(
+                    'conversion_value' => $order->get_total(),
+                    'status' => 'ended'
+                ),
+                array('session_id' => $session_id)
+            );
+
+            // Track conversion event
+            $this->track_ecommerce_event('purchase', array(
+                'order_id' => $order_id,
+                'total' => $order->get_total(),
+                'currency' => $order->get_currency(),
+                'items' => $this->get_order_items_data($order)
             ));
+        } catch (Exception $e) {
+            error_log('ConvertyBot track_purchase error: ' . $e->getMessage());
+        } catch (Error $e) {
+            error_log('ConvertyBot track_purchase error: ' . $e->getMessage());
         }
-        
-        // Update session with conversion data
-        global $wpdb;
-        
-        $sessions_table = $wpdb->prefix . 'convertybot_chat_sessions';
-        
-        $wpdb->update(
-            $sessions_table,
-            array(
-                'conversion_value' => $order->get_total(),
-                'status' => 'ended'
-            ),
-            array('session_id' => $session_id)
-        );
-        
-        // Track conversion event
-        $this->track_ecommerce_event('purchase', array(
-            'order_id' => $order_id,
-            'total' => $order->get_total(),
-            'currency' => $order->get_currency(),
-            'items' => $this->get_order_items_data($order)
-        ));
     }
-    
+
     /**
      * Track ecommerce event
      */

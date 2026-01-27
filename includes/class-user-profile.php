@@ -360,60 +360,78 @@ class ConvertyBot_User_Profile {
     }
     
     /**
+     * Track purchase intent on thank you page
+     * Hooked to woocommerce_thankyou
+     */
+    public function track_purchase_intent($order_id) {
+        // This is just for tracking intent - actual purchase tracking happens in track_purchase
+        // No action needed here, kept for hook compatibility
+    }
+
+    /**
      * Track WooCommerce purchase
      */
     public function track_purchase($order_id) {
-        global $wpdb;
-        
-        $order = wc_get_order($order_id);
-        if (!$order) return;
-        
-        // Get user identifier
-        $user_id = $order->get_user_id();
-        $user_email = $order->get_billing_email();
-        $user_identifier = $user_id ? 'user_' . $user_id : 'email_' . md5($user_email);
-        
-        // Get or create profile
-        $profile = $this->get_or_create_profile($user_identifier);
-        
-        // Get purchase history
-        $purchase_history = $profile['purchase_history'] ?: array();
-        
-        // Add order items to purchase history
-        foreach ($order->get_items() as $item) {
-            $product = $item->get_product();
-            if (!$product) continue;
-            
-            $purchase_history[] = array(
-                'productId' => $product->get_id(),
-                'productName' => $product->get_name(),
-                'category' => $this->get_product_categories($product->get_id()),
-                'price' => $item->get_total(),
-                'purchaseDate' => $order->get_date_created()->format('Y-m-d H:i:s'),
-                'orderId' => $order_id
+        try {
+            global $wpdb;
+
+            $order = wc_get_order($order_id);
+            if (!$order) {
+                return;
+            }
+
+            // Get user identifier
+            $user_id = $order->get_user_id();
+            $user_email = $order->get_billing_email();
+            $user_identifier = $user_id ? 'user_' . $user_id : 'email_' . md5($user_email);
+
+            // Get or create profile
+            $profile = $this->get_or_create_profile($user_identifier);
+
+            // Get purchase history
+            $purchase_history = $profile['purchase_history'] ?: array();
+
+            // Add order items to purchase history
+            foreach ($order->get_items() as $item) {
+                $product = $item->get_product();
+                if (!$product) continue;
+
+                $purchase_history[] = array(
+                    'productId' => $product->get_id(),
+                    'productName' => $product->get_name(),
+                    'category' => $this->get_product_categories($product->get_id()),
+                    'price' => $item->get_total(),
+                    'purchaseDate' => $order->get_date_created()->format('Y-m-d H:i:s'),
+                    'orderId' => $order_id
+                );
+            }
+
+            // Update profile
+            $table = $wpdb->prefix . 'convertybot_user_profiles';
+            $wpdb->update(
+                $table,
+                array(
+                    'purchase_history' => json_encode($purchase_history),
+                    'total_purchases' => $wpdb->get_var($wpdb->prepare(
+                        "SELECT total_purchases FROM $table WHERE user_identifier = %s",
+                        $user_identifier
+                    )) + 1,
+                    'total_spent' => $wpdb->get_var($wpdb->prepare(
+                        "SELECT total_spent FROM $table WHERE user_identifier = %s",
+                        $user_identifier
+                    )) + $order->get_total()
+                ),
+                array('user_identifier' => $user_identifier)
             );
+
+            // Send to backend API
+            $this->sync_profile_to_backend($user_identifier);
+
+        } catch (Exception $e) {
+            error_log('ConvertyBot user profile tracking error: ' . $e->getMessage());
+        } catch (Error $e) {
+            error_log('ConvertyBot user profile tracking error: ' . $e->getMessage());
         }
-        
-        // Update profile
-        $table = $wpdb->prefix . 'convertybot_user_profiles';
-        $wpdb->update(
-            $table,
-            array(
-                'purchase_history' => json_encode($purchase_history),
-                'total_purchases' => $wpdb->get_var($wpdb->prepare(
-                    "SELECT total_purchases FROM $table WHERE user_identifier = %s",
-                    $user_identifier
-                )) + 1,
-                'total_spent' => $wpdb->get_var($wpdb->prepare(
-                    "SELECT total_spent FROM $table WHERE user_identifier = %s",
-                    $user_identifier
-                )) + $order->get_total()
-            ),
-            array('user_identifier' => $user_identifier)
-        );
-        
-        // Send to backend API
-        $this->sync_profile_to_backend($user_identifier);
     }
     
     /**

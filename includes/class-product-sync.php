@@ -544,7 +544,8 @@ class ConvertyBot_Product_Sync {
      * Get related products
      */
     private function get_related_products($product_id, $limit = 10) {
-        $related = wc_get_product_related_posts($product_id, $limit);
+        // Use the correct WooCommerce function
+        $related = wc_get_related_products($product_id, $limit);
         return array_map('intval', $related);
     }
     
