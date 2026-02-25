@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 1.0.31
+Stable tag: 1.0.32
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,22 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 
 == Changelog ==
 
+= 1.0.32 =
+* NEW: AI-driven proactive engagement system with 7 configurable levels (Ghost, Observer, Zen, Smart Seller, Advisor, Hunter, Blitz)
+* NEW: Behavior-based smart triggers — product dwell (45s), deep scroll (80%), product comparison (3+ products), cart idle (60s), category browsing (3+ pages)
+* NEW: Non-intrusive teaser notification card with bot avatar, name, AI-generated message, and Reply CTA
+* NEW: AI-generated followup messages replacing all hardcoded strings — every proactive message is contextual and unique
+* NEW: Exit intent overlay for high engagement levels (Level 6+) to catch leaving visitors
+* NEW: Coupon eligibility detection — automatically offers relevant discounts when visitor matches coupon rules
+* NEW: Re-engagement system — gently re-engages visitors who closed the chat but are still browsing
+* NEW: Proactive engagement CSS with dark mode support, responsive design (mobile/tablet), and reduced motion accessibility
+* IMPROVED: 3-layer throttling to prevent message spam (30s cooldown between triggers, 4 max behavior messages per session, 20 req/min backend rate limit)
+* IMPROVED: Message deduplication — prevents the same message from appearing twice in a row
+* IMPROVED: Enriched API payloads with viewed products, page history, dwell times, and visitor context for smarter AI responses
+* IMPROVED: All proactive messages try AI first (2s timeout) with hardcoded fallback — zero downtime even if API is slow
+* ADDED: Multi-channel support with `canal` field on chat sessions and messages
+* ADDED: Engagement level selector in admin settings (Shopify + WooCommerce)
+
 = 1.0.31 =
 * FIXED: Checkout "Service Unavailable" error when using AI-generated coupons
 * FIXED: Backend API notification was using encrypted API key instead of decrypted key
@@ -383,6 +399,9 @@ The built-in analytics dashboard shows conversations, conversions, revenue, visi
 * More AI models
 
 == Upgrade Notice ==
+
+= 1.0.32 =
+Major feature release — Adds AI-driven proactive engagement system with 7 configurable levels. The chatbot now intelligently engages visitors based on real behavior (product dwell, deep scroll, cart idle, etc.) with AI-generated contextual messages instead of hardcoded strings. Includes non-intrusive teaser notifications, exit intent overlay, coupon eligibility detection, and re-engagement. Highly recommended update for all stores wanting to boost conversions.
 
 = 1.0.31 =
 Critical fix - Resolves "Service Unavailable" error during checkout when using AI-generated coupons. The backend API notification was using an encrypted API key which caused authentication failures. Coupon usage is now properly tracked in the backend.

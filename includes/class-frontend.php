@@ -125,6 +125,14 @@ class ConvertyBot_Frontend {
             CONVERTYBOT_VERSION
         );
 
+        // Enqueue proactive engagement CSS
+        wp_enqueue_style(
+            'convertybot-proactive-engagement',
+            CONVERTYBOT_PLUGIN_URL . 'assets/css/proactive-engagement.css',
+            array('convertybot-frontend'),
+            CONVERTYBOT_VERSION
+        );
+
         // Add inline CSS for dynamic theme colors (CSS custom properties)
         $primary_color = esc_attr($this->options['secondary_color'] ?? '#040404');
         $accent_color = esc_attr($this->options['accent_color'] ?? '#2a2a2a');
@@ -151,6 +159,15 @@ class ConvertyBot_Frontend {
             'convertybot-product-cards',
             CONVERTYBOT_PLUGIN_URL . 'assets/js/product-cards-handler.js',
             array('convertybot-frontend'),
+            CONVERTYBOT_VERSION,
+            true
+        );
+
+        // Enqueue proactive engagement engine
+        wp_enqueue_script(
+            'convertybot-proactive-engagement',
+            CONVERTYBOT_PLUGIN_URL . 'assets/js/proactive-engagement.js',
+            array('jquery', 'convertybot-frontend'),
             CONVERTYBOT_VERSION,
             true
         );
@@ -211,7 +228,15 @@ class ConvertyBot_Frontend {
             'userName' => $user_info['userName'],
             // ✅ FIX Bug 6: Debug mode for console logs (default: false in production)
             'debug' => defined('WP_DEBUG') && WP_DEBUG && defined('SCRIPT_DEBUG') && SCRIPT_DEBUG,
-            'useWebAudioForSounds' => true
+            'useWebAudioForSounds' => true,
+            // Proactive engagement config
+            'engagementLevel' => intval($this->options['engagement_level'] ?? 4),
+            'pageType' => $this->get_current_page_type(),
+            'productName' => $this->get_current_product_name(),
+            'productId' => $this->get_current_product_id(),
+            'categorySlug' => $this->get_current_category_slug(),
+            // Proactive coupon rules (lightweight, no codes exposed)
+            'couponRules' => $this->get_proactive_coupon_rules(),
         ));
     }
     
@@ -274,6 +299,155 @@ class ConvertyBot_Frontend {
         }
 
         return $user_info;
+    }
+
+    /**
+     * Get the current page type for proactive engagement context
+     */
+    private function get_current_page_type() {
+        if (function_exists('is_product') && is_product()) return 'product';
+        if (function_exists('is_shop') && is_shop()) return 'shop';
+        if (function_exists('is_cart') && is_cart()) return 'cart';
+        if (function_exists('is_checkout') && is_checkout()) return 'checkout';
+        if (is_front_page()) return 'home';
+        if (function_exists('is_product_category') && is_product_category()) return 'category';
+        return 'other';
+    }
+
+    /**
+     * Get the current product name (if on a product page)
+     */
+    private function get_current_product_name() {
+        if (function_exists('is_product') && is_product()) {
+            global $product;
+            if ($product && is_a($product, 'WC_Product')) {
+                return $product->get_name();
+            }
+            // Fallback to post title
+            return get_the_title();
+        }
+        return '';
+    }
+
+    /**
+     * Get the current product ID (if on a product page)
+     */
+    private function get_current_product_id() {
+        if (function_exists('is_product') && is_product()) {
+            global $product;
+            if ($product && is_a($product, 'WC_Product')) {
+                return (string) $product->get_id();
+            }
+            return (string) get_the_ID();
+        }
+        return '';
+    }
+
+    /**
+     * Get the current category slug (if on a category page)
+     */
+    private function get_current_category_slug() {
+        if (function_exists('is_product_category') && is_product_category()) {
+            $term = get_queried_object();
+            if ($term && isset($term->slug)) {
+                return $term->slug;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Get active coupon rules formatted for proactive engagement.
+     * Maps DB rules to a lightweight format the JS behavior watcher can evaluate.
+     */
+    private function get_proactive_coupon_rules() {
+        if (!class_exists('ConvertyBot_Coupon_Manager')) {
+            return array();
+        }
+        $coupon_manager = ConvertyBot_Coupon_Manager::get_instance();
+        if (!$coupon_manager || !method_exists($coupon_manager, 'get_coupon_rules')) {
+            return array();
+        }
+
+        $rules = $coupon_manager->get_coupon_rules(true); // active only
+        if (empty($rules) || !is_array($rules)) {
+            return array();
+        }
+
+        $frontend_rules = array();
+        foreach ($rules as $rule) {
+            $count_before = count($frontend_rules);
+
+            // Map each DB rule to one or more proactive conditions
+            $base = array(
+                'active'         => true,
+                'couponCode'     => '', // Don't expose the actual code — AI will tease it
+                'discountType'   => $rule->discount_type ?? 'percentage',
+                'discountValue'  => floatval($rule->discount_value ?? 10),
+                'targetProduct'  => '',
+                'targetCategory' => '',
+            );
+
+            // Set target based on rule type
+            $target_ids = !empty($rule->target_ids) ? explode(',', $rule->target_ids) : array();
+
+            if ($rule->rule_type === 'product' && !empty($target_ids)) {
+                if (function_exists('wc_get_product')) {
+                    $product = wc_get_product(intval($target_ids[0]));
+                    if ($product) {
+                        $base['targetProduct'] = $product->get_name();
+                        $frontend_rules[] = array_merge($base, array(
+                            'condition' => 'product_visit',
+                            'productId' => (string) $target_ids[0],
+                        ));
+                    }
+                }
+            }
+
+            if ($rule->rule_type === 'category' && !empty($target_ids)) {
+                $term = get_term(intval($target_ids[0]), 'product_cat');
+                if ($term && !is_wp_error($term)) {
+                    $base['targetCategory'] = $term->name;
+                    $frontend_rules[] = array_merge($base, array(
+                        'condition' => 'category_visit',
+                        'category'  => $term->slug,
+                    ));
+                }
+            }
+
+            // Behavior-based conditions from the rule's engagement thresholds
+            if (!empty($rule->min_time_spent) && intval($rule->min_time_spent) > 0) {
+                $frontend_rules[] = array_merge($base, array(
+                    'condition' => 'time_on_site',
+                    'threshold' => intval($rule->min_time_spent),
+                ));
+            }
+
+            if (!empty($rule->min_clicks) && intval($rule->min_clicks) > 0) {
+                $frontend_rules[] = array_merge($base, array(
+                    'condition' => 'products_viewed',
+                    'threshold' => intval($rule->min_clicks),
+                ));
+            }
+
+            // Cart-based rules (cart_total type) → trigger when visiting cart
+            if ($rule->rule_type === 'cart_total') {
+                $frontend_rules[] = array_merge($base, array(
+                    'condition' => 'cart_visit',
+                ));
+            }
+
+            // If no specific conditions were added for this rule, use page_views as a general trigger
+            if (count($frontend_rules) === $count_before) {
+                $frontend_rules[] = array_merge($base, array(
+                    'condition' => 'page_views',
+                    'threshold' => 3,
+                ));
+            }
+        }
+
+        // Limit to 5 rules max to keep the payload small
+        return array_slice($frontend_rules, 0, 5);
     }
 
     /**

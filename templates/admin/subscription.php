@@ -542,6 +542,28 @@ $current_tier = $tiers[$subscription_tier] ?? $tiers['free'];
                     <span class="dashicons dashicons-info"></span>
                     <?php esc_html_e('This key is automatically used by the plugin. Keep it secure and do not share publicly.', 'convertybot'); ?>
                 </p>
+
+                <!-- Backend API URL -->
+                <div class="api-key-label" style="margin-top: 16px;">
+                    <span class="dashicons dashicons-admin-site-alt3"></span>
+                    <?php esc_html_e('Backend API URL', 'convertybot'); ?>
+                </div>
+                <div class="api-key-input-wrapper">
+                    <input type="url"
+                           id="api-url-field"
+                           value="<?php echo esc_attr($api_url); ?>"
+                           class="api-key-input"
+                           placeholder="https://api.convertybot.com/api">
+                    <button type="button" class="button button-primary" id="save-api-url">
+                        <span class="dashicons dashicons-saved"></span>
+                        <?php esc_html_e('Save & Re-register', 'convertybot'); ?>
+                    </button>
+                </div>
+                <p class="api-key-note">
+                    <span class="dashicons dashicons-info"></span>
+                    <?php esc_html_e('Saving a new URL automatically re-registers the shop with the backend.', 'convertybot'); ?>
+                </p>
+                <span id="register-result" style="display:block; margin-top: 4px;"></span>
             </div>
         </div>
     </div>
@@ -657,6 +679,7 @@ $subscription_config = array(
     'apiUrl' => $api_url . '/v1/shops/upgrade',
     'ajaxUrl' => admin_url('admin-ajax.php'),
     'nonce' => wp_create_nonce('convertybot_subscription_nonce'),
+    'adminNonce' => wp_create_nonce('convertybot_admin_nonce'),
     'strings' => array(
         'currentPlanLabel' => __('Current Plan:', 'convertybot'),
         'newPlanLabel' => __('New Plan:', 'convertybot'),

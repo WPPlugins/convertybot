@@ -169,6 +169,67 @@ jQuery(document).ready(function($) {
         }
     });
 
+    // Save API URL & auto re-register
+    $('#save-api-url').on('click', function() {
+        var button = $(this);
+        var result = $('#register-result');
+        var newUrl = $('#api-url-field').val().replace(/\/+$/, '');
+
+        if (!newUrl) {
+            result.css('color', '#d63638').text('Please enter a valid API URL.');
+            return;
+        }
+
+        button.prop('disabled', true).html('<span class="spinner is-active" style="float:none;margin:0;"></span> Saving...');
+        result.css('color', '#2271b1').text('');
+
+        // Step 1: Save the new API URL (uses admin nonce)
+        $.ajax({
+            url: convertyBotSubscription.ajaxUrl,
+            method: 'POST',
+            data: {
+                action: 'convertybot_save_settings',
+                nonce: convertyBotSubscription.adminNonce,
+                api_url: newUrl
+            },
+            success: function(saveResp) {
+                if (!saveResp.success) {
+                    result.css('color', '#d63638').text('Failed to save URL: ' + (saveResp.data || 'Unknown error'));
+                    button.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save & Re-register');
+                    return;
+                }
+
+                // Step 2: Auto re-register with backend
+                result.css('color', '#2271b1').text('URL saved. Re-registering with backend...');
+                $.ajax({
+                    url: convertyBotSubscription.ajaxUrl,
+                    method: 'POST',
+                    data: {
+                        action: 'convertybot_register_shop',
+                        nonce: convertyBotSubscription.adminNonce
+                    },
+                    success: function(regResp) {
+                        if (regResp.success) {
+                            result.css('color', '#00a32a').text('API URL saved & shop registered successfully!');
+                            setTimeout(function() { window.location.reload(); }, 1500);
+                        } else {
+                            result.css('color', '#dba617').text('URL saved but registration failed: ' + (regResp.data || 'Backend unreachable. Check the URL.'));
+                        }
+                        button.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save & Re-register');
+                    },
+                    error: function() {
+                        result.css('color', '#dba617').text('URL saved but could not reach backend for registration.');
+                        button.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save & Re-register');
+                    }
+                });
+            },
+            error: function() {
+                result.css('color', '#d63638').text('Failed to save settings.');
+                button.prop('disabled', false).html('<span class="dashicons dashicons-saved"></span> Save & Re-register');
+            }
+        });
+    });
+
     // Manage Subscription (Stripe Customer Portal)
     $('#manage-subscription').on('click', function() {
         var button = $(this);

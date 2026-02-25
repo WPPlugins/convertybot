@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ConvertyBot
  * Description: An intelligent AI-powered sales assistant for WooCommerce that helps visitors discover products, provides personalized recommendations, and generates dynamic discount codes to boost sales.
- * Version: 1.0.31
+ * Version: 1.0.32
  * Author: ConvertyBot, 2wstechnologies Team
  * Author URI: https://convertybot.com
  * License: GPL v2 or later
@@ -41,7 +41,7 @@ function convertybot_php_version_notice() {
 }
 
 // Define plugin constants
-define('CONVERTYBOT_VERSION', '1.0.31');
+define('CONVERTYBOT_VERSION', '1.0.32');
 define('CONVERTYBOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CONVERTYBOT_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CONVERTYBOT_PLUGIN_FILE', __FILE__);
@@ -172,10 +172,7 @@ class ConvertyBotChatbot {
 
         // Create database tables
         ConvertyBot_Database::create_tables();
-        
-        // Generate unique API key for this shop
-        $api_key = $this->generate_api_key();
-        
+
         // Set default options
         $default_options = array(
             'background_color' => '#ffffff',
@@ -183,7 +180,6 @@ class ConvertyBotChatbot {
             'accent_color' => '#2a2a2a',
             'header_text' => __('Hello! How can I help you find the perfect product?', 'convertybot'),
             'button_text' => __('Chat with AI Assistant', 'convertybot'),
-            'api_key' => $this->encrypt_api_key($api_key),
             'shop_url' => get_site_url(),
             'shop_name' => get_bloginfo('name'),
             'shop_email' => get_option('admin_email'),
@@ -195,11 +191,12 @@ class ConvertyBotChatbot {
             'show_on_pages' => array('shop', 'product', 'cart'),
             'engagement_tracking' => true,
             'show_cookie_consent' => false, // Disable by default (tracking with implied consent)
+            'api_url' => 'https://api.convertybot.com/api', // Backend API URL (configurable)
             'setup_completed' => false,
             'last_sync' => null,
             'total_products' => 0,
-            
-            // NEW PERSONA & UX OPTIONS
+
+            // PERSONA & UX OPTIONS
             'chatbot_name' => 'Gabriel',
             'chatbot_persona' => 'friendly', // friendly, professional, casual, expert
             'chatbot_gender' => 'male', // male, female, neutral
@@ -214,12 +211,53 @@ class ConvertyBotChatbot {
             'show_online_status' => true,
             'response_suggestions' => true,
             'theme_mode' => 'auto', // light, dark, auto
+            'engagement_level' => 4, // 1=Ghost, 2=Observer, 3=Zen, 4=Smart Seller, 5=Advisor, 6=Hunter, 7=Blitz
         );
-        
-        update_option('convertybot_options', $default_options);
-        
-        // Automatically register the shop with backend
-        $this->register_shop_automatically();
+
+        // FIXED: Preserve existing options on re-activation (don't destroy user settings)
+        $existing_options = get_option('convertybot_options', array());
+
+        if (empty($existing_options) || !is_array($existing_options)) {
+            // Fresh install — generate API key and use all defaults
+            $api_key = $this->generate_api_key();
+            $default_options['api_key'] = $this->encrypt_api_key($api_key);
+            update_option('convertybot_options', $default_options);
+
+            // Sync backend_url for engagement tracking SDK
+            update_option('convertybot_backend_url', $default_options['api_url']);
+
+            // Register with backend (fresh install)
+            $this->options = $default_options;
+            $this->register_shop_automatically();
+        } else {
+            // Existing install — merge defaults (add missing keys) but keep user values
+            // array_merge: $default_options first so $existing_options overrides
+            $merged = array_merge($default_options, $existing_options);
+
+            // Always update shop_url in case the site was moved
+            $merged['shop_url'] = get_site_url();
+
+            // Generate API key ONLY if one doesn't exist
+            if (empty($merged['api_key'])) {
+                $api_key = $this->generate_api_key();
+                $merged['api_key'] = $this->encrypt_api_key($api_key);
+            }
+
+            // Always re-register with backend on reactivation
+            // The backend /v1/shops/register is idempotent:
+            //   - same URL + same key → returns existing shop_id
+            //   - same URL + different key → updates the key
+            //   - new URL → creates new shop
+            $merged['shop_registered'] = false;
+            update_option('convertybot_options', $merged);
+
+            // Sync backend_url option for engagement tracking SDK
+            update_option('convertybot_backend_url', $merged['api_url']);
+
+            // Re-register with backend (loads fresh options)
+            $this->options = $merged;
+            $this->register_shop_automatically();
+        }
         
         // Flush rewrite rules
         flush_rewrite_rules();
@@ -282,8 +320,9 @@ class ConvertyBotChatbot {
         if (isset($new_options['api_key'])) {
             $new_options['api_key'] = $this->encrypt_api_key($new_options['api_key']);
         }
-        
-        $this->options = array_merge($this->options, $new_options);
+
+        // Always read fresh from DB to avoid overwriting fields saved by other code paths
+        $this->options = array_merge(get_option('convertybot_options', array()), $new_options);
         update_option('convertybot_options', $this->options);
     }
     
@@ -291,8 +330,12 @@ class ConvertyBotChatbot {
      * Get API URL for backend
      */
     public function get_api_url() {
-        // Use HTTPS - Nginx handles SSL and proxies to Node.js backend
-        return 'https://api.convertybot.com/api';
+        // Read from saved options — allows changing backend URL from admin
+        $options = $this->options ?: get_option('convertybot_options', array());
+        $url = isset($options['api_url']) && !empty($options['api_url'])
+            ? $options['api_url']
+            : 'https://api.convertybot.com/api';
+        return rtrim($url, '/');
     }
     
     /**
@@ -318,24 +361,24 @@ class ConvertyBotChatbot {
     }
     
     /**
-     * Automatically register shop with backend (called during activation)
+     * Automatically register shop with backend (called during activation and re-registration)
      */
     private function register_shop_automatically() {
         $options = get_option('convertybot_options', array());
-        
+
         // Skip if already registered
         if (!empty($options['shop_registered'])) {
             return;
         }
-        
+
         // Decrypt API key for sending to backend
         $decrypted_api_key = $this->decrypt_api_key($options['api_key']);
-        
+
         $data = array(
             'api_key' => $decrypted_api_key,
-            'shop_url' => $options['shop_url'],
-            'shop_name' => $options['shop_name'],
-            'shop_email' => $options['shop_email'],
+            'shop_url' => isset($options['shop_url']) ? $options['shop_url'] : get_site_url(),
+            'shop_name' => isset($options['shop_name']) ? $options['shop_name'] : get_bloginfo('name'),
+            'shop_email' => isset($options['shop_email']) ? $options['shop_email'] : get_option('admin_email'),
             'woocommerce_version' => class_exists('WooCommerce') ? WC()->version : 'N/A',
             'wordpress_version' => get_bloginfo('version'),
             'plugin_version' => CONVERTYBOT_VERSION,
@@ -343,22 +386,30 @@ class ConvertyBotChatbot {
             'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'USD',
             'language' => get_locale()
         );
-        
-        // Try to register with backend (don't fail activation if this fails)
-        wp_remote_post($this->get_api_url() . '/v1/shops/register', array(
+
+        // Try to register with backend — use blocking request to confirm success
+        $response = wp_remote_post($this->get_api_url() . '/v1/shops/register', array(
             'method' => 'POST',
             'timeout' => 15,
             'headers' => array(
                 'Content-Type' => 'application/json',
                 'X-API-Key' => $decrypted_api_key
             ),
-            'body' => json_encode($data),
-            'blocking' => false // Don't wait for response to avoid slowing down activation
+            'body' => wp_json_encode($data),
+            'sslverify' => false
         ));
-        
-        // Mark as registration attempted
-        $options['shop_registered'] = true;
-        update_option('convertybot_options', $options);
+
+        // Only mark as registered if we got a successful response
+        if (!is_wp_error($response)) {
+            $body = json_decode(wp_remote_retrieve_body($response), true);
+            if ($body && isset($body['success']) && $body['success']) {
+                $options['shop_registered'] = true;
+                if (isset($body['shop_id'])) {
+                    $options['shop_id'] = $body['shop_id'];
+                }
+                update_option('convertybot_options', $options);
+            }
+        }
     }
 
     /**
@@ -369,18 +420,17 @@ class ConvertyBotChatbot {
 
         $data = array(
             'api_key' => $options['api_key'],
-            'shop_url' => $options['shop_url'],
-            'shop_name' => $options['shop_name'],
-            'shop_email' => $options['shop_email'],
-            'woocommerce_version' => WC()->version,
+            'shop_url' => isset($options['shop_url']) ? $options['shop_url'] : get_site_url(),
+            'shop_name' => isset($options['shop_name']) ? $options['shop_name'] : get_bloginfo('name'),
+            'shop_email' => isset($options['shop_email']) ? $options['shop_email'] : get_option('admin_email'),
+            'woocommerce_version' => class_exists('WooCommerce') ? WC()->version : 'N/A',
             'wordpress_version' => get_bloginfo('version'),
             'plugin_version' => CONVERTYBOT_VERSION,
             'timezone' => wp_timezone_string(),
-            'currency' => get_woocommerce_currency(),
+            'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'USD',
             'language' => get_locale()
         );
 
-        // FIXED: Use get_api_url() instead of hardcoded URL
         $register_url = $this->get_api_url() . '/v1/shops/register';
 
         $response = wp_remote_post($register_url, array(
@@ -390,14 +440,15 @@ class ConvertyBotChatbot {
                 'Content-Type' => 'application/json',
                 'X-API-Key' => $options['api_key']
             ),
-            'body' => json_encode($data),
-            'sslverify' => false // Allow self-signed certificates
+            'body' => wp_json_encode($data),
+            'sslverify' => false
         ));
 
         if (!is_wp_error($response)) {
             $body = json_decode(wp_remote_retrieve_body($response), true);
 
-            if ($body && isset($body['success']) && $body['success'] && isset($body['shop_id'])) {
+            // Backend returns shop_id on success (201), key-update (200), or already-registered (400)
+            if ($body && isset($body['shop_id'])) {
                 $this->update_options(array(
                     'shop_registered' => true,
                     'shop_id' => $body['shop_id']

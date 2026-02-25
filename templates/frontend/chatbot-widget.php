@@ -14,9 +14,44 @@ $auto_open = !empty($options['auto_open']);
 
 <!-- ConvertyBot Widget -->
 <div id="convertybot-widget" class="convertybot-widget" style="display: none;"<?php echo $auto_open ? ' data-chat-open="true"' : ''; ?>>
+    <!-- Proactive Notification Card (hidden by default, shown by proactive-engagement.js) -->
+    <div id="convertybot-teaser-bubble" role="status" aria-live="polite" aria-atomic="true">
+        <button class="convertybot-teaser-close" aria-label="<?php esc_attr_e('Close', 'convertybot'); ?>">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="teaser-bubble-avatar">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="12" cy="12" r="10" fill="white" opacity="0.2"/>
+                <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="white"/>
+            </svg>
+            <span class="teaser-online-dot"></span>
+        </div>
+        <div class="teaser-bubble-body">
+            <span class="teaser-bubble-name"><?php echo esc_html(stripslashes($options['chatbot_name'] ?? 'AI Assistant')); ?></span>
+            <p class="teaser-bubble-text"></p>
+        </div>
+        <div class="teaser-bubble-reply">
+            <span class="teaser-reply-text"><?php esc_html_e('Reply', 'convertybot'); ?></span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </div>
+    </div>
+
+    <!-- Exit Intent Overlay (hidden by default) -->
+    <div id="convertybot-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="convertybot-exit-overlay-title" aria-describedby="convertybot-exit-overlay-desc" aria-hidden="true">
+        <div class="exit-overlay-card">
+            <div class="exit-overlay-icon" aria-hidden="true">👋</div>
+            <h3 class="exit-overlay-title" id="convertybot-exit-overlay-title"><?php esc_html_e('Wait! Before you go...', 'convertybot'); ?></h3>
+            <p class="exit-overlay-text" id="convertybot-exit-overlay-desc"><?php esc_html_e('Can I help you find something?', 'convertybot'); ?></p>
+            <button class="exit-overlay-chat-btn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>
+                <?php esc_html_e('Chat with us', 'convertybot'); ?>
+            </button>
+            <button class="exit-overlay-close"><?php esc_html_e('No thanks, I\'ll keep browsing', 'convertybot'); ?></button>
+        </div>
+    </div>
     <!-- Modern Chat Button - Hidden initially if auto_open is enabled -->
     <div id="convertybot-chat-button" class="convertybot-chat-button<?php echo $auto_open ? ' convertybot-hidden' : ''; ?>" <?php echo $auto_open ? 'style="display: none !important; visibility: hidden !important; opacity: 0 !important; width: 0 !important; height: 0 !important;"' : ''; ?>>
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/>
         </svg>
         <span class="chat-button-text"><?php echo esc_html(stripslashes($options['button_text'] ?? esc_html__('Chat with AI', 'convertybot'))); ?></span>

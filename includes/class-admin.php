@@ -70,6 +70,9 @@ class ConvertyBot_Admin {
 
         // ✅ NEW: User info AJAX handler for conversation details
         add_action('wp_ajax_convertybot_get_wp_user_info', array($this, 'ajax_get_wp_user_info'));
+
+        // Re-register shop with backend (for when API key or URL changes)
+        add_action('wp_ajax_convertybot_register_shop', array($this, 'ajax_register_shop'));
     }
     
     /**
@@ -218,7 +221,7 @@ class ConvertyBot_Admin {
         }
 
         // Integer options
-        $int_keys = array('response_delay', 'max_suggestions', 'session_timeout');
+        $int_keys = array('response_delay', 'max_suggestions', 'session_timeout', 'engagement_level');
 
         foreach ($int_keys as $key) {
             if (isset($options[$key])) {
@@ -242,13 +245,11 @@ class ConvertyBot_Admin {
             $sanitized['api_key'] = sanitize_text_field(wp_unslash($options['api_key']));
         }
 
-        // Preserve any other existing options that weren't in the update
-        $existing_options = get_option('convertybot_options', array());
-        if (is_array($existing_options)) {
-            foreach ($existing_options as $key => $value) {
-                if (!isset($sanitized[$key]) && !isset($options[$key])) {
-                    $sanitized[$key] = $value;
-                }
+        // Preserve any non-whitelisted keys from the incoming data (e.g. api_url,
+        // shop_id, subscription_status, etc.) so they aren't silently dropped.
+        foreach ($options as $key => $value) {
+            if (!isset($sanitized[$key])) {
+                $sanitized[$key] = $value;
             }
         }
 
@@ -541,13 +542,44 @@ class ConvertyBot_Admin {
         $status_code = wp_remote_retrieve_response_code($response);
         
         if ($status_code === 200) {
-            wp_send_json_success(esc_html__('Connection successful!', 'convertybot'));
+            // Health check passed — also attempt registration to ensure shop is synced
+            if ($plugin_instance && method_exists($plugin_instance, 'register_shop')) {
+                $plugin_instance->register_shop();
+            }
+            wp_send_json_success(esc_html__('Connection successful! Shop registered.', 'convertybot'));
         } else {
             /* translators: %d: HTTP status code */
             wp_send_json_error(sprintf(esc_html__('Connection failed with status code: %1$d', 'convertybot'), $status_code));
         }
     }
     
+    /**
+     * AJAX: Register (or re-register) shop with backend
+     */
+    public function ajax_register_shop() {
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(esc_html__('Permission denied.', 'convertybot'));
+        }
+
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'convertybot_admin_nonce')) {
+            wp_send_json_error(esc_html__('Security check failed.', 'convertybot'));
+        }
+
+        $plugin_instance = convertybot();
+        if (!$plugin_instance) {
+            wp_send_json_error(esc_html__('Plugin not initialized.', 'convertybot'));
+        }
+
+        // Use the public register_shop() method which does a blocking request
+        $result = $plugin_instance->register_shop();
+
+        if ($result) {
+            wp_send_json_success(esc_html__('Shop registered successfully with backend!', 'convertybot'));
+        } else {
+            wp_send_json_error(esc_html__('Registration failed. Check that the backend is reachable and try again.', 'convertybot'));
+        }
+    }
+
     /**
      * AJAX: Export products to backend
      */
@@ -2078,6 +2110,25 @@ class ConvertyBot_Admin {
                 $options['show_on_pages'] = is_array($raw_pages) ? array_map('sanitize_text_field', $raw_pages) : array();
             }
 
+            // Handle api_url — also sync to convertybot_backend_url for engagement SDK
+            $api_url_changed = false;
+            if (isset($_POST['api_url'])) {
+                $new_url = esc_url_raw(wp_unslash($_POST['api_url']));
+                if (!empty($new_url)) {
+                    $old_url = isset($options['api_url']) ? $options['api_url'] : '';
+                    $options['api_url'] = rtrim($new_url, '/');
+                    update_option('convertybot_backend_url', $options['api_url']);
+                    if ($old_url !== $options['api_url']) {
+                        $api_url_changed = true;
+                    }
+                }
+            }
+
+            // Handle engagement_level (int 1-7, clamped)
+            if (isset($_POST['engagement_level'])) {
+                $options['engagement_level'] = max(1, min(7, intval($_POST['engagement_level'])));
+            }
+
             // Handle engagement_tracking checkbox (presence means true, absence means false)
             $options['engagement_tracking'] = isset($_POST['engagement_tracking']) && $_POST['engagement_tracking'] === '1';
 
@@ -2085,18 +2136,22 @@ class ConvertyBot_Admin {
             $options['show_cookie_consent'] = isset($_POST['show_cookie_consent']) && $_POST['show_cookie_consent'] === '1';
 
             // Save options
-            $updated = update_option('convertybot_options', $options);
+            update_option('convertybot_options', $options);
 
-            if ($updated || get_option('convertybot_options') === $options) {
-                // Synchronize chatbot name with MongoDB backend
-                $this->sync_chatbot_settings_to_backend($options);
+            // Synchronize chatbot name with MongoDB backend
+            $this->sync_chatbot_settings_to_backend($options);
 
-                wp_send_json_success(array(
-                    'message' => esc_html__('Settings saved successfully!', 'convertybot')
-                ));
-            } else {
-                wp_send_json_error(esc_html__('Failed to save settings. Please try again.', 'convertybot'));
+            // Auto re-register with backend when API URL changes
+            if ($api_url_changed) {
+                $plugin_instance = convertybot();
+                if ($plugin_instance && method_exists($plugin_instance, 'register_shop')) {
+                    $plugin_instance->register_shop();
+                }
             }
+
+            wp_send_json_success(array(
+                'message' => esc_html__('Settings saved successfully!', 'convertybot'),
+            ));
 
         } catch (Exception $e) {
             /* translators: %s: error message */
@@ -2124,6 +2179,12 @@ class ConvertyBot_Admin {
                 'responseStyle' => 'conversational'
             );
 
+            // Prepare engagement settings to sync
+            $engagement_settings = array(
+                'engagementLevel' => isset($options['engagement_level']) ? intval($options['engagement_level']) : 4,
+                'enableProactive' => isset($options['engagement_level']) && intval($options['engagement_level']) > 1
+            );
+
             // Send to backend API
             wp_remote_post($api_url . '/admin/update-persona-settings', array(
                 'headers' => array(
@@ -2131,7 +2192,8 @@ class ConvertyBot_Admin {
                     'X-API-Key' => $api_key
                 ),
                 'body' => json_encode(array(
-                    'personaSettings' => $persona_settings
+                    'personaSettings' => $persona_settings,
+                    'engagementSettings' => $engagement_settings
                 )),
                 'timeout' => 15,
                 'sslverify' => false

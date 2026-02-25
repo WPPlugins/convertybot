@@ -275,6 +275,180 @@ $options = get_option('convertybot_options', array());
         <div id="behavior" class="tab-content">
             <h2><?php esc_html_e('Behavior Settings', 'convertybot'); ?></h2>
 
+            <!-- Engagement Level Selector -->
+            <div class="convertybot-engagement-selector">
+                <h3 style="margin: 0 0 6px; font-size: 15px; font-weight: 600; color: #1d2327;">
+                    <?php esc_html_e('Chatbot Operator Mode', 'convertybot'); ?>
+                </h3>
+                <p style="margin: 0 0 20px; color: #646970; font-size: 13px; line-height: 1.5;">
+                    <?php esc_html_e('Choose how proactively your chatbot engages visitors. Higher levels drive more conversations but can feel intrusive if not matched to your audience.', 'convertybot'); ?>
+                </p>
+
+                <input type="hidden" id="engagement_level" name="engagement_level" value="<?php echo esc_attr($options['engagement_level'] ?? 4); ?>">
+
+                <?php
+                $current_level = intval($options['engagement_level'] ?? 4);
+                $levels = array(
+                    1 => array(
+                        'name'        => __('Ghost', 'convertybot'),
+                        'icon'        => '👻',
+                        'color'       => '#94a3b8',
+                        'engagement'  => '0%',
+                        'tagline'     => __('Silent & invisible', 'convertybot'),
+                        'description' => __('The chatbot icon sits quietly in the corner. No proactive actions, no animations, no popups. Visitors must click the icon to start a conversation. Perfect for stores that prefer a minimal, non-intrusive presence.', 'convertybot'),
+                        'triggers'    => __('None — purely reactive', 'convertybot'),
+                    ),
+                    2 => array(
+                        'name'        => __('Observer', 'convertybot'),
+                        'icon'        => '👁️',
+                        'color'       => '#60a5fa',
+                        'engagement'  => '3-5%',
+                        'tagline'     => __('Subtle presence signals', 'convertybot'),
+                        'description' => __('The chat icon gently pulses with a soft glow and shows a green "online" dot. On hover, a tiny tooltip says "Need help?". Creates awareness without being pushy. Great for luxury or B2B stores.', 'convertybot'),
+                        'triggers'    => __('Animated entrance, online indicator, hover tooltip', 'convertybot'),
+                    ),
+                    3 => array(
+                        'name'        => __('Zen', 'convertybot'),
+                        'icon'        => '🧘',
+                        'color'       => '#34d399',
+                        'engagement'  => '8-12%',
+                        'tagline'     => __('One gentle nudge', 'convertybot'),
+                        'description' => __('After 25 seconds on the page, a small speech bubble appears above the chat icon with a friendly message, then fades after 5 seconds leaving a "1" badge. One nudge per session — respectful and effective.', 'convertybot'),
+                        'triggers'    => __('Timed teaser bubble (25s), auto-dismiss (5s), notification badge', 'convertybot'),
+                    ),
+                    4 => array(
+                        'name'        => __('Smart Seller', 'convertybot'),
+                        'icon'        => '🧠',
+                        'color'       => '#a78bfa',
+                        'engagement'  => '15-25%',
+                        'tagline'     => __('Behavior-driven, best ROI', 'convertybot'),
+                        'description' => __('The chatbot watches for real buying signals and only engages when they appear: visitor scrolls 60% of a product page, browses 2+ pages, hesitates for 30 seconds, or tries to leave. Each trigger fires once per session. This is the sweet spot for most e-commerce stores.', 'convertybot'),
+                        'triggers'    => __('Scroll depth 60%, 2+ page views, 30s hesitation, exit intent, returning visitor', 'convertybot'),
+                    ),
+                    5 => array(
+                        'name'        => __('Advisor', 'convertybot'),
+                        'icon'        => '💼',
+                        'color'       => '#f59e0b',
+                        'engagement'  => '25-40%',
+                        'tagline'     => __('Proactive consultant', 'convertybot'),
+                        'description' => __('The chatbot auto-opens after 18 seconds or when the visitor scrolls 50%, using a consultative tone. It positions itself as a helpful expert rather than a salesperson. Good for stores with complex products (electronics, furniture, fashion).', 'convertybot'),
+                        'triggers'    => __('Auto-open at 18s OR scroll 50%, consultative messaging', 'convertybot'),
+                    ),
+                    6 => array(
+                        'name'        => __('Hunter', 'convertybot'),
+                        'icon'        => '🎯',
+                        'color'       => '#f97316',
+                        'engagement'  => '40-60%',
+                        'tagline'     => __('Aggressive sales mode', 'convertybot'),
+                        'description' => __('The chatbot opens automatically at 12 seconds. If the visitor doesn\'t respond within 25 seconds, a follow-up message appears. On exit intent, an overlay with a special offer is shown. Multiple triggers per session. Use for flash sales, clearance events, or high-intent traffic.', 'convertybot'),
+                        'triggers'    => __('Auto-open at 12s, follow-up at 25s, exit overlay with offer, multiple triggers', 'convertybot'),
+                    ),
+                    7 => array(
+                        'name'        => __('Blitz', 'convertybot'),
+                        'icon'        => '⚡',
+                        'color'       => '#ef4444',
+                        'engagement'  => '60%+',
+                        'tagline'     => __('Maximum engagement', 'convertybot'),
+                        'description' => __('The chatbot opens immediately on page load and sends rapid messages. If closed, it re-opens on exit intent. Designed for time-limited promotions, landing pages, or when every visitor absolutely must see a message. Use with caution — can feel intrusive on regular store pages.', 'convertybot'),
+                        'triggers'    => __('Immediate open, rapid messages, re-open on exit intent, re-engage on scroll', 'convertybot'),
+                    ),
+                );
+                ?>
+
+                <div class="engagement-levels-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 24px;">
+                    <?php foreach ($levels as $level_num => $level): ?>
+                    <div class="engagement-level-card <?php echo $current_level === $level_num ? 'selected' : ''; ?>"
+                         data-level="<?php echo esc_attr($level_num); ?>"
+                         style="border: 2px solid <?php echo $current_level === $level_num ? esc_attr($level['color']) : '#e2e8f0'; ?>;
+                                border-radius: 12px;
+                                padding: 16px;
+                                cursor: pointer;
+                                transition: all 0.25s ease;
+                                background: <?php echo $current_level === $level_num ? esc_attr($level['color']) . '0d' : '#fff'; ?>;
+                                position: relative;
+                                overflow: hidden;">
+
+                        <?php if ($level_num === 4): ?>
+                        <span style="position: absolute; top: 8px; right: 8px; background: <?php echo esc_attr($level['color']); ?>; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px;">
+                            <?php esc_html_e('Recommended', 'convertybot'); ?>
+                        </span>
+                        <?php endif; ?>
+
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                            <span style="font-size: 24px; line-height: 1;"><?php echo esc_html($level['icon']); ?></span>
+                            <div>
+                                <div style="font-weight: 700; font-size: 14px; color: #1d2327; line-height: 1.2;">
+                                    <?php echo esc_html($level_num . '. ' . $level['name']); ?>
+                                </div>
+                                <div style="font-size: 11px; color: <?php echo esc_attr($level['color']); ?>; font-weight: 600;">
+                                    <?php echo esc_html($level['tagline']); ?>
+                                </div>
+                            </div>
+                            <span style="margin-left: auto; background: <?php echo esc_attr($level['color']); ?>22; color: <?php echo esc_attr($level['color']); ?>; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 8px; white-space: nowrap;">
+                                <?php /* translators: %s: engagement rate percentage */ ?>
+                                <?php echo esc_html(sprintf(__('%s engagement', 'convertybot'), $level['engagement'])); ?>
+                            </span>
+                        </div>
+
+                        <p style="font-size: 12.5px; color: #475569; line-height: 1.55; margin: 0 0 10px;">
+                            <?php echo esc_html($level['description']); ?>
+                        </p>
+
+                        <div style="font-size: 11px; color: #64748b; background: #f8fafc; border-radius: 6px; padding: 8px 10px; line-height: 1.4;">
+                            <strong style="color: #475569;"><?php esc_html_e('Triggers:', 'convertybot'); ?></strong>
+                            <?php echo esc_html($level['triggers']); ?>
+                        </div>
+
+                        <div class="engagement-level-radio" style="position: absolute; top: 16px; left: 16px; display: <?php echo $current_level === $level_num ? 'flex' : 'none'; ?>; width: 18px; height: 18px; border-radius: 50%; background: <?php echo esc_attr($level['color']); ?>; align-items: center; justify-content: center;">
+                            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1.5 5L4 7.5L8.5 2.5" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <style>
+                    .engagement-level-card:hover {
+                        transform: translateY(-2px);
+                        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+                    }
+                    .engagement-level-card.selected {
+                        box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+                    }
+                    .engagement-level-card.selected .engagement-level-radio {
+                        display: flex !important;
+                    }
+                </style>
+
+                <script>
+                    (function() {
+                        document.querySelectorAll('.engagement-level-card').forEach(function(card) {
+                            card.addEventListener('click', function() {
+                                var level = this.getAttribute('data-level');
+                                document.getElementById('engagement_level').value = level;
+
+                                // Remove selected state from all
+                                document.querySelectorAll('.engagement-level-card').forEach(function(c) {
+                                    c.classList.remove('selected');
+                                    c.style.borderColor = '#e2e8f0';
+                                    c.style.background = '#fff';
+                                    c.querySelector('.engagement-level-radio').style.display = 'none';
+                                });
+
+                                // Select this card
+                                this.classList.add('selected');
+                                var colors = <?php echo wp_json_encode(array_map(function($l) { return $l['color']; }, $levels)); ?>;
+                                var color = colors[level] || '#a78bfa';
+                                this.style.borderColor = color;
+                                this.style.background = color + '0d';
+                                this.querySelector('.engagement-level-radio').style.display = 'flex';
+                            });
+                        });
+                    })();
+                </script>
+            </div>
+
+            <hr style="margin: 30px 0; border: none; border-top: 1px solid #e2e8f0;">
+
             <table class="form-table">
                 <tr>
                     <th scope="row">

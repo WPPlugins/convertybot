@@ -19,6 +19,7 @@
         messageQueue: [],
         messageHistory: [],
         sessionKey: null,
+        _proactiveWelcomeMessage: null, // Contextual AI message from proactive engine (persists across pages)
 
         // Initialize the chat
         init: function() {
@@ -27,6 +28,11 @@
                 console.error('ConvertyBot Chat: Configuration not found');
                 return;
             }
+
+            // Load proactive welcome message from sessionStorage (set by proactive engine)
+            try {
+                this._proactiveWelcomeMessage = sessionStorage.getItem('convertybot_proactive_welcome') || null;
+            } catch (e) { this._proactiveWelcomeMessage = null; }
 
             // Initialize persistent guest ID
             // Use global guest ID if available (set by guest-id-cookie.js)
@@ -76,6 +82,11 @@
 
             // CRITICAL: Check if guest needs migration to logged-in user
             this.checkAndTriggerMigration();
+
+            // Initialize proactive engagement engine (if available and not in legacy auto_open mode)
+            if (window.ConvertyBotProactive && !convertyBotConfig.autoOpen) {
+                window.ConvertyBotProactive.init();
+            }
         },
 
         /**
@@ -364,6 +375,16 @@
 
             this.isOpen = true;
 
+            // Ensure welcome message is visible (safety net for cleared containers)
+            if ($('#convertybot-chat-messages .convertybot-message').length === 0) {
+                this._injectWelcomeMessage();
+            }
+
+            // Notify proactive engine
+            if (window.ConvertyBotProactive) {
+                window.ConvertyBotProactive.onChatOpened();
+            }
+
             // Focus input
             setTimeout(() => {
                 $('#convertybot-message-input').focus();
@@ -402,6 +423,11 @@
 
             this.isOpen = false;
 
+            // Notify proactive engine
+            if (window.ConvertyBotProactive) {
+                window.ConvertyBotProactive.onChatClosed();
+            }
+
             // Track event
             this.trackEvent('chat_closed');
         },
@@ -425,6 +451,10 @@
             input.val('').focus();
             input[0].style.height = 'auto';
             $(document).trigger('convertybot:message-sent');
+
+            // Clear proactive welcome — visitor is now engaged in real conversation
+            this._proactiveWelcomeMessage = null;
+            try { sessionStorage.removeItem('convertybot_proactive_welcome'); } catch (e) { /* silent */ }
 
             // Add user message to chat
             this.addMessage(message, 'user');
@@ -1290,20 +1320,57 @@
         },
 
         restoreMessages: function() {
+            const messagesContainer = $('#convertybot-chat-messages');
+
+            // Clear current messages (including PHP-rendered welcome message)
+            messagesContainer.empty();
+
+            // ALWAYS re-inject the welcome message first
+            this._injectWelcomeMessage(messagesContainer);
+
+            // Then add stored conversation history
             if (this.messageHistory.length > 0) {
-                
-                // Clear current messages
-                $('#convertybot-chat-messages').empty();
-                
-                // Add each message back to the UI
                 this.messageHistory.forEach(message => {
                     this.addMessageToUI(message);
                 });
-                
-                // Scroll to bottom
-                const messagesContainer = $('#convertybot-chat-messages');
-                messagesContainer.scrollTop(messagesContainer[0].scrollHeight);
             }
+
+            // Scroll to bottom
+            messagesContainer.scrollTop(messagesContainer[0].scrollHeight);
+        },
+
+        /**
+         * Inject the admin-configured welcome message into the chat container.
+         * This ensures the welcome message is always visible as the first bot message,
+         * regardless of whether the PHP-rendered HTML was cleared by restoreMessages().
+         */
+        _injectWelcomeMessage: function(container) {
+            const messagesContainer = container || $('#convertybot-chat-messages');
+            // Use proactive contextual message if available, otherwise default welcome
+            const welcomeMsg = this._proactiveWelcomeMessage || convertyBotConfig.welcomeMessage || "Hi! How can I help you today?";
+            // Don't show suggestion chips when using proactive contextual message
+            const useProactive = !!this._proactiveWelcomeMessage;
+
+            // Skip suggestion chips when using proactive contextual message
+            const suggestionsHtml = (!useProactive && convertyBotConfig.responseSuggestions) ? `
+                <div class="message-suggestions">
+                    <button class="suggestion-chip" data-message="Show me your best sellers">Best Sellers</button>
+                    <button class="suggestion-chip" data-message="I need help finding a product">Help me find</button>
+                    <button class="suggestion-chip" data-message="What are today's deals?">Today's Deals</button>
+                </div>` : '';
+
+            const messageHtml = `
+                <div class="convertybot-message bot convertybot-welcome-message">
+                    <div class="message-avatar">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/><path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="currentColor"/></svg>
+                    </div>
+                    <div class="message-content">
+                        <div class="message-bubble">${this.formatMarkdown(welcomeMsg)}</div>
+                        ${suggestionsHtml}
+                    </div>
+                </div>
+            `;
+            messagesContainer.prepend(messageHtml);
         },
 
         createNewLocalSession: function() {
