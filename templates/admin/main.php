@@ -1,44 +1,83 @@
 <?php
 /**
- * Main Admin Dashboard Template
+ * Main Admin Dashboard Template (v2.3.3 — rebuilt for V3 data sources)
+ *
+ * Previously this page read from custom WP tables:
+ *   - wp_convertybot_analytics
+ *   - wp_convertybot_chat_sessions
+ *   - wp_convertybot_generated_coupons
+ *
+ * Those tables are no longer populated in V3 — every chat + visitor +
+ * coupon now lives in the backend Mongo store behind the API. So the old
+ * dashboard always showed zeros even on shops with heavy traffic.
+ *
+ * This rewrite pulls from the cached /merchant/plan snapshot (same data
+ * the Subscription page uses) for plan + usage + stats, and links out to
+ * the dedicated Analytics / Conversations / Coupons pages for drill-down.
  */
 
-// Prevent direct access
-if (!defined('ABSPATH')) {
-    exit;
-}
+if (!defined('ABSPATH')) exit;
 
 $options = get_option('convertybot_options', array());
 
-// Get recent analytics data
-global $wpdb;
-$analytics_table = $wpdb->prefix . 'convertybot_analytics';
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query with safe table name from $wpdb->prefix
-$recent_analytics = $wpdb->get_row(
-    "SELECT * FROM $analytics_table ORDER BY date_recorded DESC LIMIT 1"
-);
+// Read the live plan snapshot (60s transient) populated by the Subscription
+// page's /merchant/plan fetch or any recent admin AJAX call that touched it.
+// Fail-open: if the snapshot is missing we render placeholders rather than
+// failing the whole page.
+$plan_snapshot = get_transient('convertybot_plan_snapshot');
+$has_snapshot = is_array($plan_snapshot);
 
-// Get today's session count
-$sessions_table = $wpdb->prefix . 'convertybot_chat_sessions';
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query with safe table name from $wpdb->prefix
-$today_sessions = $wpdb->get_var(
-    $wpdb->prepare(
-        "SELECT COUNT(*) FROM $sessions_table WHERE DATE(started_at) = %s",
-        esc_html(gmdate('Y-m-d'))
-    )
-);
+$plan_slug      = $has_snapshot && isset($plan_snapshot['plan'])            ? $plan_snapshot['plan'] : 'free_trial';
+$plan_display   = $has_snapshot && isset($plan_snapshot['planDisplayName']) ? $plan_snapshot['planDisplayName']
+                  : ucfirst(str_replace('_', ' ', (string) $plan_slug));
+$status         = $has_snapshot && isset($plan_snapshot['status'])          ? strtolower((string) $plan_snapshot['status']) : '';
+$is_active      = $has_snapshot && isset($plan_snapshot['isActive'])        ? (bool) $plan_snapshot['isActive'] : true;
 
-// Get active sessions
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query with safe table name from $wpdb->prefix
-$active_sessions = $wpdb->get_var(
-    "SELECT COUNT(*) FROM $sessions_table WHERE status = 'active'"
-);
+$billing        = $has_snapshot && isset($plan_snapshot['billing']) && is_array($plan_snapshot['billing']) ? $plan_snapshot['billing'] : array();
+$next_billing   = isset($billing['nextBillingDate']) ? $billing['nextBillingDate'] : (isset($billing['currentPeriodEnd']) ? $billing['currentPeriodEnd'] : null);
+$interval       = isset($billing['interval']) ? $billing['interval'] : 'monthly';
+
+$quota          = $has_snapshot && isset($plan_snapshot['quota']) && is_array($plan_snapshot['quota']) ? $plan_snapshot['quota'] : array();
+$conv_used      = isset($quota['conversationsUsed'])     ? (int) $quota['conversationsUsed']     : 0;
+$conv_limit     = array_key_exists('conversationsLimit', $quota) ? $quota['conversationsLimit']  : null;
+$conv_extra     = isset($quota['extraConversations'])    ? (int) $quota['extraConversations']    : 0;
+$vis_used       = isset($quota['visitorsUsed'])          ? (int) $quota['visitorsUsed']          : 0;
+$vis_limit      = array_key_exists('visitorsLimit',      $quota) ? $quota['visitorsLimit']       : null;
+
+$stats          = $has_snapshot && isset($plan_snapshot['stats']) && is_array($plan_snapshot['stats']) ? $plan_snapshot['stats'] : array();
+$total_convs    = isset($stats['totalConversationsLifetime']) ? (int) $stats['totalConversationsLifetime'] : 0;
+$total_revenue  = isset($stats['totalRevenueLifetime'])       ? (float) $stats['totalRevenueLifetime']    : 0.0;
+$coupons_month  = isset($stats['couponsGeneratedThisMonth'])  ? (int) $stats['couponsGeneratedThisMonth'] : 0;
+
+function cb_main_fmt_limit($limit) {
+    if ($limit === null || $limit < 0) return __('Unlimited', 'convertybot');
+    return number_format_i18n((int) $limit);
+}
+function cb_main_status_label($status) {
+    switch ($status) {
+        case 'active':    return __('Active', 'convertybot');
+        case 'trialing':  return __('Trial', 'convertybot');
+        case 'past_due':  return __('Past due', 'convertybot');
+        case 'canceled':
+        case 'cancelled': return __('Cancelled', 'convertybot');
+        case 'expired':   return __('Expired', 'convertybot');
+        default:          return $status ? ucfirst($status) : __('Unknown', 'convertybot');
+    }
+}
+function cb_main_status_class($status) {
+    if (in_array($status, array('active', 'trialing'), true)) return 'is-ok';
+    if ($status === 'past_due') return 'is-warn';
+    if (in_array($status, array('canceled', 'cancelled', 'expired'), true)) return 'is-bad';
+    return '';
+}
+
+$conv_pct = ($conv_limit !== null && $conv_limit > 0) ? min(100, round(($conv_used / $conv_limit) * 100)) : null;
+$vis_pct  = ($vis_limit  !== null && $vis_limit  > 0) ? min(100, round(($vis_used  / $vis_limit)  * 100)) : null;
 ?>
 
-<div class="wrap convertybot-dashboard">
-    <h1><?php esc_html_e('ConvertyBot Dashboard', 'convertybot'); ?></h1>
-
-    <?php if (!$options['chatbot_enabled']): ?>
+<div class="wrap convertybot-dashboard cb2-dashboard">
+    <?php if (!empty($options['chatbot_enabled'])): ?>
+    <?php else: ?>
         <div class="notice notice-warning">
             <p>
                 <?php esc_html_e('Your chatbot is currently disabled.', 'convertybot'); ?>
@@ -47,274 +86,437 @@ $active_sessions = $wpdb->get_var(
         </div>
     <?php endif; ?>
 
-    <!-- Quick Stats -->
-    <div class="dashboard-stats">
-        <div class="stat-card">
-            <div class="stat-icon">
-                <span class="dashicons dashicons-format-chat"></span>
+    <!-- ============================================================ -->
+    <!-- Hero: plan + status + next billing                           -->
+    <!-- ============================================================ -->
+    <section class="cb2-dash-hero">
+        <div class="cb2-dash-hero__left">
+            <div class="cb2-dash-hero__eyebrow">
+                <span class="dashicons dashicons-star-filled"></span>
+                <?php esc_html_e('ConvertyBot Dashboard', 'convertybot'); ?>
             </div>
-            <div class="stat-content">
-                <h3><?php echo intval($today_sessions); ?></h3>
-                <p><?php esc_html_e('Sessions Today', 'convertybot'); ?></p>
-            </div>
-        </div>
-
-        <div class="stat-card">
-            <div class="stat-icon">
-                <span class="dashicons dashicons-clock"></span>
-            </div>
-            <div class="stat-content">
-                <h3><?php echo intval($active_sessions); ?></h3>
-                <p><?php esc_html_e('Active Sessions', 'convertybot'); ?></p>
-            </div>
-        </div>
-
-        <div class="stat-card">
-            <div class="stat-icon">
-                <span class="dashicons dashicons-cart"></span>
-            </div>
-            <div class="stat-content">
-                <h3><?php echo $recent_analytics ? intval($recent_analytics->total_conversions) : '0'; ?></h3>
-                <p><?php esc_html_e('Conversions', 'convertybot'); ?></p>
-            </div>
-        </div>
-
-        <div class="stat-card">
-            <div class="stat-icon">
-                <span class="dashicons dashicons-money-alt"></span>
-            </div>
-            <div class="stat-content">
-                <h3><?php echo $recent_analytics ? '$' . number_format($recent_analytics->conversion_value, 2) : '$0.00'; ?></h3>
-                <p><?php esc_html_e('Revenue Generated', 'convertybot'); ?></p>
+            <h1 class="cb2-dash-hero__plan"><?php echo esc_html($plan_display); ?></h1>
+            <div class="cb2-dash-hero__pills">
+                <span class="cb2-dash-pill <?php echo esc_attr(cb_main_status_class($status)); ?>">
+                    <?php echo esc_html(cb_main_status_label($status ?: 'unknown')); ?>
+                </span>
+                <?php if ($interval): ?>
+                    <span class="cb2-dash-pill">
+                        <span class="dashicons dashicons-calendar-alt"></span>
+                        <?php echo esc_html(strtoupper($interval === 'yearly' ? 'YR' : 'MO')); ?>
+                    </span>
+                <?php endif; ?>
+                <?php if ($next_billing):
+                    $t = strtotime($next_billing);
+                    if ($t):
+                        $days = max(0, (int) round(($t - time()) / 86400));
+                ?>
+                    <span class="cb2-dash-pill">
+                        <span class="dashicons dashicons-clock"></span>
+                        <?php
+                        /* translators: %1$s: formatted date, %2$d: days remaining */
+                        echo esc_html(sprintf(
+                            __('Next billing: %1$s (%2$d days)', 'convertybot'),
+                            date_i18n(get_option('date_format'), $t),
+                            $days
+                        ));
+                        ?>
+                    </span>
+                <?php endif; endif; ?>
             </div>
         </div>
-    </div>
+        <div class="cb2-dash-hero__right">
+            <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-subscription')); ?>" class="button button-primary button-large">
+                <span class="dashicons dashicons-admin-generic"></span>
+                <?php esc_html_e('Manage subscription', 'convertybot'); ?>
+            </a>
+        </div>
+    </section>
 
-    <!-- Main Content Grid -->
-    <div class="dashboard-grid">
-        <!-- Quick Actions -->
-        <div class="dashboard-widget quick-actions">
-            <h2><?php esc_html_e('Quick Actions', 'convertybot'); ?></h2>
-            <div class="actions-list">
-                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-config')); ?>" class="action-button">
+    <!-- ============================================================ -->
+    <!-- Usage this cycle                                              -->
+    <!-- ============================================================ -->
+    <section class="cb2-dash-section">
+        <h2 class="cb2-dash-section__title">
+            <span class="dashicons dashicons-chart-bar"></span>
+            <?php esc_html_e('Usage this cycle', 'convertybot'); ?>
+        </h2>
+
+        <div class="cb2-dash-grid cb2-dash-grid--usage">
+            <div class="cb2-dash-card">
+                <div class="cb2-dash-card__label">
+                    <span class="dashicons dashicons-format-chat"></span>
+                    <?php esc_html_e('Conversations', 'convertybot'); ?>
+                </div>
+                <div class="cb2-dash-card__value">
+                    <strong><?php echo esc_html(number_format_i18n($conv_used)); ?></strong>
+                    <span class="cb2-dash-card__of"> / <?php echo esc_html(cb_main_fmt_limit($conv_limit)); ?></span>
+                </div>
+                <?php if ($conv_pct !== null): ?>
+                    <div class="cb2-dash-bar">
+                        <div class="cb2-dash-bar__fill" style="width: <?php echo esc_attr($conv_pct); ?>%;"></div>
+                    </div>
+                    <div class="cb2-dash-card__foot"><?php echo esc_html($conv_pct); ?>% used</div>
+                <?php endif; ?>
+                <?php if ($conv_extra > 0): ?>
+                    <div class="cb2-dash-card__extra">+<?php echo esc_html(number_format_i18n($conv_extra)); ?> <?php esc_html_e('from packs', 'convertybot'); ?></div>
+                <?php endif; ?>
+            </div>
+
+            <div class="cb2-dash-card">
+                <div class="cb2-dash-card__label">
+                    <span class="dashicons dashicons-groups"></span>
+                    <?php esc_html_e('Visitors analysed', 'convertybot'); ?>
+                </div>
+                <div class="cb2-dash-card__value">
+                    <strong><?php echo esc_html(number_format_i18n($vis_used)); ?></strong>
+                    <span class="cb2-dash-card__of"> / <?php echo esc_html(cb_main_fmt_limit($vis_limit)); ?></span>
+                </div>
+                <?php if ($vis_pct !== null): ?>
+                    <div class="cb2-dash-bar">
+                        <div class="cb2-dash-bar__fill" style="width: <?php echo esc_attr($vis_pct); ?>%;"></div>
+                    </div>
+                    <div class="cb2-dash-card__foot"><?php echo esc_html($vis_pct); ?>% used</div>
+                <?php endif; ?>
+            </div>
+
+            <div class="cb2-dash-card">
+                <div class="cb2-dash-card__label">
+                    <span class="dashicons dashicons-tag"></span>
+                    <?php esc_html_e('Coupons generated', 'convertybot'); ?>
+                </div>
+                <div class="cb2-dash-card__value">
+                    <strong><?php echo esc_html(number_format_i18n($coupons_month)); ?></strong>
+                    <span class="cb2-dash-card__of"> <?php esc_html_e('this month', 'convertybot'); ?></span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- Lifetime stats + quick actions                                -->
+    <!-- ============================================================ -->
+    <div class="cb2-dash-grid cb2-dash-grid--split">
+        <section class="cb2-dash-section">
+            <h2 class="cb2-dash-section__title">
+                <span class="dashicons dashicons-chart-line"></span>
+                <?php esc_html_e('All-time totals', 'convertybot'); ?>
+            </h2>
+            <div class="cb2-dash-grid cb2-dash-grid--stats">
+                <div class="cb2-dash-stat">
+                    <div class="cb2-dash-stat__value"><?php echo esc_html(number_format_i18n($total_convs)); ?></div>
+                    <div class="cb2-dash-stat__label"><?php esc_html_e('Total conversations', 'convertybot'); ?></div>
+                </div>
+                <div class="cb2-dash-stat">
+                    <div class="cb2-dash-stat__value">
+                        <?php echo esc_html(wp_strip_all_tags(wc_price($total_revenue))); ?>
+                    </div>
+                    <div class="cb2-dash-stat__label"><?php esc_html_e('Revenue attributed', 'convertybot'); ?></div>
+                </div>
+            </div>
+            <p class="cb2-dash-section__hint">
+                <?php esc_html_e('Drill into performance trends, AI accuracy, and conversion funnels in the Analytics page.', 'convertybot'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-analytics')); ?>"><?php esc_html_e('Open Analytics →', 'convertybot'); ?></a>
+            </p>
+        </section>
+
+        <section class="cb2-dash-section">
+            <h2 class="cb2-dash-section__title">
+                <span class="dashicons dashicons-admin-tools"></span>
+                <?php esc_html_e('Quick actions', 'convertybot'); ?>
+            </h2>
+            <div class="cb2-dash-actions">
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-config')); ?>" class="cb2-dash-action">
                     <span class="dashicons dashicons-admin-settings"></span>
-                    <?php esc_html_e('Configure Settings', 'convertybot'); ?>
+                    <?php esc_html_e('Configure chatbot', 'convertybot'); ?>
                 </a>
-                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-coupons')); ?>" class="action-button">
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-coupons')); ?>" class="cb2-dash-action">
                     <span class="dashicons dashicons-tickets"></span>
-                    <?php esc_html_e('Manage Coupon Rules', 'convertybot'); ?>
+                    <?php esc_html_e('Coupon rules', 'convertybot'); ?>
                 </a>
-                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-analytics')); ?>" class="action-button">
-                    <span class="dashicons dashicons-chart-line"></span>
-                    <?php esc_html_e('View Detailed Analytics', 'convertybot'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-conversations')); ?>" class="cb2-dash-action">
+                    <span class="dashicons dashicons-format-chat"></span>
+                    <?php esc_html_e('Conversations', 'convertybot'); ?>
                 </a>
-                <a href="<?php echo esc_url(get_permalink(wc_get_page_id('shop'))); ?>" class="action-button" target="_blank">
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-visitor-journeys')); ?>" class="cb2-dash-action">
+                    <span class="dashicons dashicons-location"></span>
+                    <?php esc_html_e('Visitor journeys', 'convertybot'); ?>
+                </a>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-integrations')); ?>" class="cb2-dash-action">
+                    <span class="dashicons dashicons-share"></span>
+                    <?php esc_html_e('Integrations', 'convertybot'); ?>
+                </a>
+                <?php $shop_url = function_exists('wc_get_page_id') ? get_permalink(wc_get_page_id('shop')) : home_url(); ?>
+                <?php if ($shop_url): ?>
+                <a href="<?php echo esc_url($shop_url); ?>" class="cb2-dash-action" target="_blank" rel="noopener">
                     <span class="dashicons dashicons-external"></span>
-                    <?php esc_html_e('Test Chatbot on Store', 'convertybot'); ?>
+                    <?php esc_html_e('Test on storefront', 'convertybot'); ?>
                 </a>
-            </div>
-        </div>
-
-        <!-- Recent Activity -->
-        <div class="dashboard-widget recent-activity">
-            <h2><?php esc_html_e('Recent Activity', 'convertybot'); ?></h2>
-            <div class="activity-list">
-                <?php
-                // Get recent chat sessions
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query with safe table name from $wpdb->prefix
-                $recent_sessions = $wpdb->get_results(
-                    "SELECT * FROM $sessions_table
-                     ORDER BY started_at DESC
-                     LIMIT 10"
-                );
-
-                if ($recent_sessions): ?>
-                    <?php foreach ($recent_sessions as $session): ?>
-                        <div class="activity-item">
-                            <div class="activity-icon">
-                                <?php if ($session->status === 'active'): ?>
-                                    <span class="status-badge active"><?php esc_html_e('Active', 'convertybot'); ?></span>
-                                <?php elseif ($session->status === 'ended'): ?>
-                                    <span class="status-badge ended"><?php esc_html_e('Ended', 'convertybot'); ?></span>
-                                <?php else: ?>
-                                    <span class="status-badge abandoned"><?php esc_html_e('Abandoned', 'convertybot'); ?></span>
-                                <?php endif; ?>
-                            </div>
-                            <div class="activity-content">
-                                <div class="activity-title">
-                                    <?php
-                                    /* translators: %s: session ID */
-                                    echo esc_html(sprintf(__('Session %s', 'convertybot'), substr($session->session_id, -8)));
-                                    ?>
-                                    <?php if ($session->user_rating): ?>
-                                        <span class="rating">
-                                            <?php for ($i = 1; $i <= 5; $i++): ?>
-                                                <?php if ($i <= $session->user_rating): ?>
-                                                    <span class="dashicons dashicons-star-filled"></span>
-                                                <?php else: ?>
-                                                    <span class="dashicons dashicons-star-empty"></span>
-                                                <?php endif; ?>
-                                            <?php endfor; ?>
-                                        </span>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="activity-meta">
-                                    <?php echo esc_html(human_time_diff(strtotime($session->started_at))); ?> ago
-                                    • <?php echo intval($session->total_messages); ?> messages
-                                    <?php if ($session->conversion_value > 0): ?>
-                                        • $<?php echo number_format($session->conversion_value, 2); ?> converted
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                <?php else: ?>
-                    <div class="no-activity">
-                        <p><?php esc_html_e('No recent activity. Your chatbot is ready to help customers!', 'convertybot'); ?></p>
-                    </div>
                 <?php endif; ?>
             </div>
-        </div>
-
-        <!-- System Status -->
-        <div class="dashboard-widget system-status">
-            <h2><?php esc_html_e('System Status', 'convertybot'); ?></h2>
-            <div class="status-list">
-                <div class="status-item">
-                    <span class="status-label"><?php esc_html_e('Chatbot Status', 'convertybot'); ?></span>
-                    <span class="status-value <?php echo esc_attr($options['chatbot_enabled'] ? 'active' : 'inactive'); ?>">
-                        <?php echo esc_html($options['chatbot_enabled'] ? __('Enabled', 'convertybot') : __('Disabled', 'convertybot')); ?>
-                    </span>
-                </div>
-
-                <div class="status-item">
-                    <span class="status-label"><?php esc_html_e('Backend Connection', 'convertybot'); ?></span>
-                    <span class="status-value active"><?php esc_html_e('Ready', 'convertybot'); ?></span>
-                </div>
-
-                <div class="status-item">
-                    <span class="status-label"><?php esc_html_e('Database Tables', 'convertybot'); ?></span>
-                    <span class="status-value active"><?php esc_html_e('OK', 'convertybot'); ?></span>
-                </div>
-
-                <div class="status-item">
-                    <span class="status-label"><?php esc_html_e('WooCommerce', 'convertybot'); ?></span>
-                    <span class="status-value <?php echo esc_attr(class_exists('WooCommerce') ? 'active' : 'inactive'); ?>">
-                        <?php echo esc_html(class_exists('WooCommerce') ? __('Active', 'convertybot') : __('Inactive', 'convertybot')); ?>
-                    </span>
-                </div>
-
-                <div class="status-item">
-                    <span class="status-label"><?php esc_html_e('Product Count', 'convertybot'); ?></span>
-                    <span class="status-value">
-                        <?php echo intval(wp_count_posts('product')->publish); ?> <?php esc_html_e('products', 'convertybot'); ?>
-                    </span>
-                </div>
-            </div>
-
-            <div class="system-actions">
-                <button type="button" id="refresh-status" class="button button-secondary">
-                    <?php esc_html_e('Refresh Status', 'convertybot'); ?>
-                </button>
-            </div>
-        </div>
-
-        <!-- Performance Overview -->
-        <div class="dashboard-widget performance-overview">
-            <h2><?php esc_html_e('Performance Overview', 'convertybot'); ?></h2>
-            <?php if ($recent_analytics): ?>
-                <div class="performance-metrics">
-                    <div class="metric">
-                        <span class="metric-label"><?php esc_html_e('Avg. Session Duration', 'convertybot'); ?></span>
-                        <span class="metric-value"><?php echo esc_html(gmdate('i:s', $recent_analytics->avg_session_duration)); ?></span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label"><?php esc_html_e('Avg. Messages per Session', 'convertybot'); ?></span>
-                        <span class="metric-value"><?php echo number_format($recent_analytics->avg_messages_per_session, 1); ?></span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label"><?php esc_html_e('Customer Satisfaction', 'convertybot'); ?></span>
-                        <span class="metric-value">
-                            <?php echo $recent_analytics->avg_rating ? number_format($recent_analytics->avg_rating, 1) : 'N/A'; ?>
-                            <?php if ($recent_analytics->avg_rating): ?>
-                                <span class="rating-stars">
-                                    <?php for ($i = 1; $i <= 5; $i++): ?>
-                                        <?php if ($i <= round($recent_analytics->avg_rating)): ?>
-                                            <span class="dashicons dashicons-star-filled"></span>
-                                        <?php else: ?>
-                                            <span class="dashicons dashicons-star-empty"></span>
-                                        <?php endif; ?>
-                                    <?php endfor; ?>
-                                </span>
-                            <?php endif; ?>
-                        </span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label"><?php esc_html_e('Conversion Rate', 'convertybot'); ?></span>
-                        <span class="metric-value">
-                            <?php
-                            $conversion_rate = $recent_analytics->total_sessions > 0
-                                ? ($recent_analytics->total_conversions / $recent_analytics->total_sessions) * 100
-                                : 0;
-                            echo number_format($conversion_rate, 1) . '%';
-                            ?>
-                        </span>
-                    </div>
-                </div>
-            <?php else: ?>
-                <p><?php esc_html_e('No performance data available yet. Start engaging with customers to see metrics here!', 'convertybot'); ?></p>
-            <?php endif; ?>
-        </div>
-
-        <!-- Recent Coupons -->
-        <div class="dashboard-widget recent-coupons">
-            <h2><?php esc_html_e('Recent Coupons', 'convertybot'); ?></h2>
-            <div class="coupons-list">
-                <?php
-                $coupons_table = $wpdb->prefix . 'convertybot_generated_coupons';
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query with safe table name from $wpdb->prefix
-                $recent_coupons = $wpdb->get_results(
-                    "SELECT * FROM $coupons_table
-                     ORDER BY created_at DESC
-                     LIMIT 5"
-                );
-
-                if ($recent_coupons): ?>
-                    <?php foreach ($recent_coupons as $coupon): ?>
-                        <div class="coupon-item">
-                            <div class="coupon-code"><?php echo esc_html($coupon->coupon_code); ?></div>
-                            <div class="coupon-details">
-                                <?php
-                                /* translators: %1$s: discount percentage, %2$s: coupon status */
-                                echo esc_html(sprintf(
-                                    __('%1$s%% off - %2$s', 'convertybot'),
-                                    number_format($coupon->discount_value, 0),
-                                    ucfirst($coupon->status)
-                                ));
-                                ?>
-                                <br>
-                                <small><?php echo esc_html(human_time_diff(strtotime($coupon->created_at))); ?> ago</small>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                <?php else: ?>
-                    <p><?php esc_html_e('No coupons generated yet.', 'convertybot'); ?></p>
-                <?php endif; ?>
-            </div>
-        </div>
+        </section>
     </div>
 
-    <!-- Help & Support -->
-    <div class="dashboard-help">
-        <div class="help-card">
-            <h3><?php esc_html_e('Need Help?', 'convertybot'); ?></h3>
-            <p><?php esc_html_e('Check out our documentation or contact support for assistance with your AI chatbot.', 'convertybot'); ?></p>
-            <div class="help-actions">
-                <a href="#" class="button button-secondary"><?php esc_html_e('View Documentation', 'convertybot'); ?></a>
-                <a href="#" class="button button-secondary"><?php esc_html_e('Contact Support', 'convertybot'); ?></a>
+    <!-- ============================================================ -->
+    <!-- System status                                                 -->
+    <!-- ============================================================ -->
+    <section class="cb2-dash-section">
+        <h2 class="cb2-dash-section__title">
+            <span class="dashicons dashicons-admin-generic"></span>
+            <?php esc_html_e('System status', 'convertybot'); ?>
+        </h2>
+        <div class="cb2-dash-grid cb2-dash-grid--status">
+            <div class="cb2-dash-status">
+                <span class="cb2-dash-status__label"><?php esc_html_e('Chatbot', 'convertybot'); ?></span>
+                <span class="cb2-dash-status__value <?php echo esc_attr(!empty($options['chatbot_enabled']) ? 'is-ok' : 'is-bad'); ?>">
+                    <?php echo esc_html(!empty($options['chatbot_enabled']) ? __('Enabled', 'convertybot') : __('Disabled', 'convertybot')); ?>
+                </span>
+            </div>
+            <div class="cb2-dash-status">
+                <span class="cb2-dash-status__label"><?php esc_html_e('Subscription', 'convertybot'); ?></span>
+                <span class="cb2-dash-status__value <?php echo esc_attr(cb_main_status_class($status)); ?>">
+                    <?php echo esc_html(cb_main_status_label($status ?: 'unknown')); ?>
+                </span>
+            </div>
+            <div class="cb2-dash-status">
+                <span class="cb2-dash-status__label"><?php esc_html_e('Backend API', 'convertybot'); ?></span>
+                <span class="cb2-dash-status__value <?php echo esc_attr($has_snapshot ? 'is-ok' : 'is-warn'); ?>">
+                    <?php echo esc_html($has_snapshot ? __('Connected', 'convertybot') : __('Not reachable', 'convertybot')); ?>
+                </span>
+            </div>
+            <div class="cb2-dash-status">
+                <span class="cb2-dash-status__label"><?php esc_html_e('WooCommerce', 'convertybot'); ?></span>
+                <span class="cb2-dash-status__value <?php echo esc_attr(class_exists('WooCommerce') ? 'is-ok' : 'is-warn'); ?>">
+                    <?php echo esc_html(class_exists('WooCommerce') ? __('Active', 'convertybot') : __('Inactive', 'convertybot')); ?>
+                </span>
+            </div>
+            <div class="cb2-dash-status">
+                <span class="cb2-dash-status__label"><?php esc_html_e('Products synced', 'convertybot'); ?></span>
+                <span class="cb2-dash-status__value">
+                    <?php echo esc_html(number_format_i18n((int) wp_count_posts('product')->publish)); ?>
+                </span>
             </div>
         </div>
-    </div>
+    </section>
 </div>
 
-<?php /* Inline scripts removed - now loaded via wp_enqueue_script('convertybot-admin-main') */ ?>
+<style>
+.cb2-dashboard { max-width: 1240px; }
+
+.cb2-dash-hero {
+    background: linear-gradient(135deg, #5b6cff 0%, #8b5cf6 55%, #ec4899 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 28px 32px;
+    box-shadow: 0 12px 32px rgba(91, 108, 255, 0.22);
+    margin: 20px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.cb2-dash-hero__eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.85;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+.cb2-dash-hero__plan {
+    color: #fff !important;
+    margin: 0 0 10px 0;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+}
+.cb2-dash-hero__pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.cb2-dash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255,255,255,0.18);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    backdrop-filter: blur(6px);
+}
+.cb2-dash-pill.is-ok   { background: rgba(52, 211, 153, 0.32); }
+.cb2-dash-pill.is-warn { background: rgba(251, 191, 36, 0.34); }
+.cb2-dash-pill.is-bad  { background: rgba(248, 113, 113, 0.38); }
+.cb2-dash-pill .dashicons { font-size: 14px; width: 14px; height: 14px; line-height: 14px; }
+
+.cb2-dash-hero__right .button {
+    background: #fff;
+    color: #3b5bff;
+    border: 0;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+}
+.cb2-dash-hero__right .button .dashicons {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    line-height: 16px;
+    margin-right: 4px;
+    vertical-align: -2px;
+}
+
+.cb2-dash-section {
+    background: #fff;
+    border-radius: 12px;
+    padding: 22px 24px;
+    margin: 16px 0;
+    box-shadow: 0 1px 3px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04);
+}
+.cb2-dash-section__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 14px 0;
+}
+.cb2-dash-section__title .dashicons { color: #3b5bff; }
+.cb2-dash-section__hint {
+    margin: 14px 0 0 0;
+    color: #6b7280;
+    font-size: 13px;
+}
+.cb2-dash-section__hint a { color: #3b5bff; font-weight: 600; text-decoration: none; }
+.cb2-dash-section__hint a:hover { text-decoration: underline; }
+
+.cb2-dash-grid {
+    display: grid;
+    gap: 14px;
+}
+.cb2-dash-grid--usage  { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.cb2-dash-grid--split  { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.cb2-dash-grid--stats  { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.cb2-dash-grid--status { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+.cb2-dash-card {
+    background: #fafbff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 16px 18px;
+}
+.cb2-dash-card__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #3b5bff;
+    margin-bottom: 8px;
+}
+.cb2-dash-card__label .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.cb2-dash-card__value { font-size: 24px; color: #111827; line-height: 1.1; }
+.cb2-dash-card__value strong { font-size: 28px; font-weight: 700; }
+.cb2-dash-card__of { color: #6b7280; font-size: 14px; font-weight: 500; }
+.cb2-dash-card__foot { color: #6b7280; font-size: 11.5px; margin-top: 8px; }
+.cb2-dash-card__extra {
+    margin-top: 6px;
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #f59e0b;
+    background: #fef3c7;
+    padding: 2px 8px;
+    border-radius: 9999px;
+}
+
+.cb2-dash-bar {
+    margin-top: 10px;
+    height: 6px;
+    background: #eef2ff;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+.cb2-dash-bar__fill {
+    height: 100%;
+    background: linear-gradient(90deg, #3b5bff, #8b5cf6);
+    border-radius: 9999px;
+    transition: width 0.4s ease;
+}
+
+.cb2-dash-stat {
+    text-align: center;
+    padding: 16px 10px;
+    background: #fafbff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+.cb2-dash-stat__value {
+    font-size: 26px;
+    font-weight: 700;
+    color: #111827;
+}
+.cb2-dash-stat__label {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 4px;
+}
+
+.cb2-dash-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+.cb2-dash-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    background: #fafbff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    color: #111827;
+    font-weight: 600;
+    font-size: 13.5px;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+.cb2-dash-action:hover {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #3b5bff;
+    transform: translateY(-1px);
+}
+.cb2-dash-action .dashicons { color: #3b5bff; }
+
+.cb2-dash-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px;
+    background: #fafbff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+.cb2-dash-status__label { font-size: 12px; color: #6b7280; font-weight: 600; }
+.cb2-dash-status__value {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 9999px;
+    background: #f3f4f6;
+    color: #374151;
+}
+.cb2-dash-status__value.is-ok   { background: #d1fae5; color: #065f46; }
+.cb2-dash-status__value.is-warn { background: #fef3c7; color: #92400e; }
+.cb2-dash-status__value.is-bad  { background: #fee2e2; color: #991b1b; }
+
+@media (max-width: 640px) {
+    .cb2-dash-hero { padding: 22px; }
+    .cb2-dash-hero__plan { font-size: 24px; }
+}
+</style>

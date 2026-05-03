@@ -1,3 +1,39 @@
+/**
+ * v2.3.0 — Export gate. Every client-side CSV/PDF download in this file is
+ * built from in-memory dashboard data, so the backend `requireFeature`
+ * guards never get a chance to refuse. This helper reads the server-side
+ * decision localised into window.convertyBotExportGate and blocks the
+ * download with an actionable notification if the merchant's plan doesn't
+ * allow it (cancelled/expired subscription, or plan below Pro).
+ *
+ * Fail-open: if the gate object is missing (older page, localization
+ * glitch), we let the export through — backend endpoints are the hard line.
+ */
+function cbCanExportAnalytics(notifyFn) {
+    var gate = window.convertyBotExportGate;
+    if (!gate || gate.allowed !== false) return true;
+
+    var msg = (gate.messages && gate.messages[gate.reason]) ||
+              (gate.messages && gate.messages.no_feature) ||
+              'Export is not available on your current plan.';
+    var cta = (gate.messages && gate.messages.upgradeCta) || 'Manage subscription';
+    var url = gate.upgradeUrl || '';
+
+    if (typeof notifyFn === 'function') {
+        // Caller provides its own notification (showNotification etc.)
+        // Append an inline upgrade link via a follow-up alert for simplicity.
+        notifyFn(msg, 'warning');
+        if (url && window.confirm(msg + '\n\n' + cta + '?')) {
+            window.location.href = url;
+        }
+    } else {
+        if (window.confirm(msg + '\n\n' + cta + '?') && url) {
+            window.location.href = url;
+        }
+    }
+    return false;
+}
+
 jQuery(document).ready(function($) {
     // Initialize the enhanced analytics dashboard
     const dashboard = new EnhancedAnalyticsDashboard({
@@ -748,6 +784,10 @@ class EnhancedAnalyticsDashboard {
     }
 
     showExportModal() {
+        // v2.3.1 — gate the Export button itself so we never open the modal
+        // for cancelled/non-Pro shops. Previously only the Generate step was
+        // gated, which still exposed the full modal UI.
+        if (!cbCanExportAnalytics(this.showNotification.bind(this))) return;
         document.getElementById('export-modal').style.display = 'block';
     }
 
@@ -1164,6 +1204,8 @@ class EnhancedAnalyticsDashboard {
     }
 
     exportProductData(productId) {
+        if (!cbCanExportAnalytics(this.showNotification.bind(this))) return;
+
         // Find product in dashboard data
         const products = this.config.dashboardData?.top_products || [];
         const product = products.find(p => p.product_id == productId);
@@ -1202,6 +1244,8 @@ class EnhancedAnalyticsDashboard {
     }
 
     exportAllProducts() {
+        if (!cbCanExportAnalytics(this.showNotification.bind(this))) return;
+
         const products = this.config.dashboardData?.top_products || [];
 
         if (!products.length) {
@@ -1245,6 +1289,8 @@ class EnhancedAnalyticsDashboard {
 
     // Export Performance Analytics chart data
     exportChartData() {
+        if (!cbCanExportAnalytics(this.showNotification.bind(this))) return;
+
         const hourlyMetrics = this.config.dashboardData?.hourly_pattern || [];
 
         if (!hourlyMetrics.length) {
@@ -1486,6 +1532,8 @@ class EnhancedAnalyticsDashboard {
     }
 
     generateExport() {
+        if (!cbCanExportAnalytics(this.showNotification.bind(this))) return;
+
         const format = jQuery('input[name="export_format"]:checked').val();
         const includeMetrics = jQuery('input[name="include_metrics"]').is(':checked');
         const includeCharts = jQuery('input[name="include_charts"]').is(':checked');

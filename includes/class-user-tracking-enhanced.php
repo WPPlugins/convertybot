@@ -33,7 +33,26 @@ class ConvertyBot_User_Tracking_Enhanced {
         $this->init_privacy_service();
         // Backend URL must include /api prefix for all routes
         $this->backend_api_url = get_option('convertybot_backend_url', 'https://api.convertybot.com/api');
+
+        // v2.3.3 — one-time auto-repair for shops whose engagement_tracking
+        // option got accidentally flipped to false by the legacy save handler
+        // (pre-fix, any config save from a tab that didn't render the
+        // checkbox silently unchecked it). Runs once per install.
+        $this->maybe_repair_engagement_tracking();
+
         $this->init_hooks();
+    }
+
+    private function maybe_repair_engagement_tracking() {
+        if (get_option('convertybot_engagement_tracking_repaired_v233')) {
+            return; // already done
+        }
+        $opts = get_option('convertybot_options', array());
+        if (isset($opts['engagement_tracking']) && $opts['engagement_tracking'] === false) {
+            $opts['engagement_tracking'] = true;
+            update_option('convertybot_options', $opts);
+        }
+        update_option('convertybot_engagement_tracking_repaired_v233', 1);
     }
     
     private function init_privacy_service() {
@@ -542,6 +561,18 @@ class ConvertyBot_User_Tracking_Enhanced {
             }
 
             // Ensure all required fields have valid values (never NULL or empty)
+            // v2.3.3 — also pass billing_email so the backend can fire
+            // visitor.identified to Klaviyo/Mailchimp (contact CRM upsert)
+            // alongside chat.converted. Without this, marketing automation
+            // had no way to match the order to a real shopper profile.
+            $billing_email = $order->get_billing_email();
+            $billing_first = $order->get_billing_first_name();
+            $billing_last  = $order->get_billing_last_name();
+            $billing_phone = $order->get_billing_phone();
+            // v2.3.3 — forward the order's ACTUAL currency (respects
+            // per-order currency on multi-currency stores) rather than
+            // letting the backend infer shop-level currency.
+            $order_currency = method_exists($order, 'get_currency') ? $order->get_currency() : '';
             $conversion_data = array(
                 'sessionId' => $session_id, // May be null, backend handles it
                 'siteId' => $this->get_site_id(),
@@ -553,6 +584,11 @@ class ConvertyBot_User_Tracking_Enhanced {
                 'productCount' => count($product_ids),
                 'couponCode' => implode(',', $order->get_coupon_codes()),
                 'paymentMethod' => $order->get_payment_method() ? $order->get_payment_method() : 'unknown',
+                'customerEmail' => $billing_email ? $billing_email : '',
+                'customerFirstName' => $billing_first ? $billing_first : '',
+                'customerLastName'  => $billing_last  ? $billing_last  : '',
+                'customerPhone'     => $billing_phone ? $billing_phone : '',
+                'currency'          => $order_currency ? $order_currency : '',
                 'timestamp' => current_time('c')
             );
 
@@ -772,9 +808,26 @@ class ConvertyBot_User_Tracking_Enhanced {
     }
     
     private function get_current_session_id() {
-        // Try to get session ID from various sources
-        if (isset($_COOKIE['convertybot_session'])) {
-            return sanitize_text_field($_COOKIE['convertybot_session']);
+        // v2.3.3 — check every cookie name the frontend might use.
+        // tracking.js reads `convertybot_session_id`; some builds write
+        // `convertybot_session` directly (as the id string); the engagement
+        // SDK stores a JSON blob under `convertybot_session` in cookies too.
+        // Without this fallback, the thank-you page server-side sees no
+        // sessionId, which breaks ChatSession conversion attribution.
+        $candidates = array('convertybot_session_id', 'convertybot_session');
+        foreach ($candidates as $name) {
+            if (empty($_COOKIE[$name])) continue;
+            $raw = sanitize_text_field(wp_unslash($_COOKIE[$name]));
+            if (!$raw) continue;
+            // Either a bare id string or a JSON blob containing `sessionId`.
+            if (strpos($raw, '{') === 0) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && !empty($decoded['sessionId'])) {
+                    return sanitize_text_field($decoded['sessionId']);
+                }
+                continue;
+            }
+            return $raw;
         }
         return null;
     }

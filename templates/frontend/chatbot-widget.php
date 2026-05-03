@@ -61,16 +61,42 @@ $auto_open = !empty($options['auto_open']);
     <!-- Chat Window - Shown initially if auto_open is enabled -->
     <div id="convertybot-chat-window" class="convertybot-chat-window<?php echo $auto_open ? ' convertybot-visible' : ''; ?>" style="display: <?php echo $auto_open ? 'flex' : 'none'; ?>;">
         <!-- Header -->
+        <?php
+        // v2.3.3 — read custom-branding URLs set by the merchant via the
+        // Configuration → Appearance tab's media pickers. Gated by plan
+        // (see ConvertyBot_Frontend::get_custom_branding_url) — empty
+        // string for shops whose plan doesn't include custom_branding.
+        $cb_custom_avatar = '';
+        $cb_custom_logo   = '';
+        $_cb_frontend = (class_exists('ConvertyBot_Frontend')) ? ConvertyBot_Frontend::get_instance() : null;
+        if ($_cb_frontend && method_exists($_cb_frontend, 'get_custom_branding_url_public')) {
+            $cb_custom_avatar = $_cb_frontend->get_custom_branding_url_public('avatar');
+            $cb_custom_logo   = $_cb_frontend->get_custom_branding_url_public('logo');
+        } else {
+            // Fallback: read directly from options (will be gated by JS).
+            $_opt = get_option('convertybot_options', array());
+            $cb_custom_avatar = isset($_opt['custom_avatar_url']) ? (string) $_opt['custom_avatar_url'] : '';
+            $cb_custom_logo   = isset($_opt['custom_logo_url'])   ? (string) $_opt['custom_logo_url']   : '';
+        }
+        ?>
         <div class="convertybot-chat-header">
             <div class="convertybot-header-info">
-                <div class="convertybot-avatar">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <circle cx="12" cy="12" r="10" fill="white" opacity="0.2"/>
-                        <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="white"/>
-                    </svg>
+                <div class="convertybot-avatar" data-cb-avatar-slot>
+                    <?php if ($cb_custom_avatar): ?>
+                        <img src="<?php echo esc_url($cb_custom_avatar); ?>" alt="" class="convertybot-avatar-img">
+                    <?php else: ?>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="12" cy="12" r="10" fill="white" opacity="0.2"/>
+                            <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="white"/>
+                        </svg>
+                    <?php endif; ?>
                 </div>
                 <div class="convertybot-header-text">
-                    <h4><?php echo esc_html(stripslashes($options['chatbot_name'] ?? 'AI Assistant')); ?></h4>
+                    <?php if ($cb_custom_logo): ?>
+                        <img src="<?php echo esc_url($cb_custom_logo); ?>" alt="<?php echo esc_attr($options['chatbot_name'] ?? 'AI Assistant'); ?>" class="convertybot-brand-logo">
+                    <?php else: ?>
+                        <h4><?php echo esc_html(stripslashes($options['chatbot_name'] ?? 'AI Assistant')); ?></h4>
+                    <?php endif; ?>
                     <span class="convertybot-status">
                         <span class="status-indicator online"></span>
                         <?php esc_html_e('Online', 'convertybot'); ?>
@@ -95,11 +121,15 @@ $auto_open = !empty($options['auto_open']);
         <div class="convertybot-chat-messages" id="convertybot-chat-messages">
             <!-- Welcome Message -->
             <div class="convertybot-message bot">
-                <div class="message-avatar">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/>
-                        <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="currentColor"/>
-                    </svg>
+                <div class="message-avatar" data-cb-avatar-slot="message">
+                    <?php if ($cb_custom_avatar): ?>
+                        <img src="<?php echo esc_url($cb_custom_avatar); ?>" alt="" class="convertybot-msg-avatar-img">
+                    <?php else: ?>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/>
+                            <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="currentColor"/>
+                        </svg>
+                    <?php endif; ?>
                 </div>
                 <div class="message-content">
                     <div class="message-bubble">
@@ -154,6 +184,21 @@ $auto_open = !empty($options['auto_open']);
                 </button>
             </form>
         </div>
+
+        <?php
+        // v2.3.2 — server-side render gate. $cb_show_branding is computed in
+        // ConvertyBot_Frontend::render_chatbot() from the cached plan
+        // snapshot (see should_show_convertybot_branding). Omitting the HTML
+        // entirely for paid plans prevents a badge flash before JS could
+        // hide it and guarantees it's never visible to their customers.
+        $cb_show_branding = isset($cb_show_branding) ? (bool) $cb_show_branding : true;
+        if ($cb_show_branding):
+        ?>
+        <div class="convertybot-branding" data-cb-branding>
+            <?php esc_html_e('Powered by', 'convertybot'); ?>
+            <a href="https://convertybot.com" target="_blank" rel="noopener noreferrer">ConvertyBot</a>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 

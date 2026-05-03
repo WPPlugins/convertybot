@@ -42,6 +42,11 @@ class ConvertyBot_Frontend {
         add_action('wp_ajax_convertybot_start_session', array($this, 'handle_start_session'));
         add_action('wp_ajax_nopriv_convertybot_start_session', array($this, 'handle_start_session'));
 
+        // v2.4.0 — server-side fallback when the widget's localStorage was
+        // wiped but the convertybot_session_id cookie survives.
+        add_action('wp_ajax_convertybot_get_session_history', array($this, 'handle_get_session_history'));
+        add_action('wp_ajax_nopriv_convertybot_get_session_history', array($this, 'handle_get_session_history'));
+
         add_action('wp_ajax_convertybot_get_products', array($this, 'handle_get_products'));
         add_action('wp_ajax_nopriv_convertybot_get_products', array($this, 'handle_get_products'));
 
@@ -63,9 +68,15 @@ class ConvertyBot_Frontend {
         if (empty($this->options['chatbot_enabled'])) {
             return;
         }
-        
+
         // Check if should show on current page
         if (!$this->should_show_on_page()) {
+            return;
+        }
+
+        // v2.3.0 — do not enqueue widget assets when the shop cannot serve chat
+        // (inactive subscription or quota exhausted). Matches render_chatbot().
+        if (!$this->is_widget_available()) {
             return;
         }
         
@@ -237,7 +248,87 @@ class ConvertyBot_Frontend {
             'categorySlug' => $this->get_current_category_slug(),
             // Proactive coupon rules (lightweight, no codes exposed)
             'couponRules' => $this->get_proactive_coupon_rules(),
+            // v2.3.2 — "Powered by ConvertyBot" badge is plan-gated via the
+            // `convertybot_branding_removal` feature flag. Pro+/Business/
+            // Enterprise remove it; lower tiers keep it. We derive the flag
+            // from the cached `/merchant/plan` snapshot (same one used by
+            // is_widget_available), with the stored WP option as a fallback
+            // for the first pageload before the snapshot is populated.
+            // Previously this read a static WP option that was never synced
+            // with Stripe plan changes, so a Business shop still showed the
+            // badge forever.
+            'convertybot_branding' => $this->should_show_convertybot_branding(),
+            'supportEmail' => $this->options['shop_email'] ?? get_option('admin_email'),
+            // v2.3.3 — custom-branding image URLs. Only emitted when the
+            // plan allows it AND at least one URL is set; widget reads
+            // these and swaps the default avatar/logo accordingly.
+            'customAvatarUrl' => $this->get_custom_branding_url('avatar'),
+            'customLogoUrl'   => $this->get_custom_branding_url('logo'),
         ));
+    }
+
+    /**
+     * v2.3.3 — public wrapper for templates. Keeps the actual logic private
+     * but lets `templates/frontend/chatbot-widget.php` call it via the
+     * class instance without exposing the whole class surface.
+     */
+    public function get_custom_branding_url_public($which) {
+        return $this->get_custom_branding_url($which);
+    }
+
+    /**
+     * v2.3.3 — return the stored custom avatar / logo URL ONLY when:
+     *   1. The plan includes the `custom_branding` feature, AND
+     *   2. The subscription is still active (not canceled past grace,
+     *      not expired). Once a shop's sub goes inactive the widget
+     *      reverts to the default Gabriel avatar + chatbot name —
+     *      stripping a paid-tier perk the merchant is no longer entitled
+     *      to. Same rationale as `should_show_convertybot_branding`.
+     *
+     * Returns empty string when either condition fails. The widget
+     * template + addMessage() in frontend.js fall back to defaults when
+     * the URL is empty.
+     */
+    private function get_custom_branding_url($which) {
+        $snapshot = $this->get_plan_snapshot();
+        if (!is_array($snapshot)) return '';
+
+        $has_custom = !empty($snapshot['features']['custom_branding']);
+        if (!$has_custom) return '';
+
+        // Subscription must be active. Status check covers canceled (v2),
+        // cancelled (v1), expired. isActive flag is the explicit signal.
+        $status = isset($snapshot['status']) ? strtolower((string) $snapshot['status']) : '';
+        $is_active = isset($snapshot['isActive']) ? (bool) $snapshot['isActive'] : true;
+        $inactive_statuses = array('canceled', 'cancelled', 'expired');
+        if (!$is_active || in_array($status, $inactive_statuses, true)) {
+            return '';
+        }
+
+        $key = $which === 'logo' ? 'custom_logo_url' : 'custom_avatar_url';
+        return isset($this->options[$key]) ? (string) $this->options[$key] : '';
+    }
+
+    /**
+     * v2.3.2 — authoritative check for whether the "Powered by ConvertyBot"
+     * footer should be rendered. Reads the cached plan snapshot; if the
+     * snapshot says branding removal is enabled, hide the badge.
+     * Fail-safe: if the snapshot is missing (first pageload after install,
+     * network error) we show the badge — it's the safer default than
+     * accidentally hiding it for a Free tier.
+     */
+    private function should_show_convertybot_branding() {
+        $snapshot = $this->get_plan_snapshot();
+
+        if (is_array($snapshot) && isset($snapshot['features']) && is_array($snapshot['features'])) {
+            $removal = !empty($snapshot['features']['convertybot_branding_removal']);
+            return !$removal;
+        }
+
+        // No snapshot → fall back to the WP option (default true = show badge).
+        return !isset($this->options['convertybot_branding'])
+            ? true
+            : (bool) $this->options['convertybot_branding'];
     }
     
     /**
@@ -458,14 +549,151 @@ class ConvertyBot_Frontend {
         if (empty($this->options['chatbot_enabled'])) {
             return;
         }
-        
+
         // Check if should show on current page
         if (!$this->should_show_on_page()) {
             return;
         }
-        
+
+        // v2.3.0 — hide widget entirely when chat cannot function. Showing a
+        // broken widget that errors on every message is worse UX than showing
+        // nothing: customers never see "Service unavailable" toasts from a
+        // cancelled/expired shop or one that has burned through its quota.
+        if (!$this->is_widget_available()) {
+            return;
+        }
+
+        // v2.3.2 — expose branding flag to the included template so the
+        // "Powered by" footer is omitted at render time for Pro+/Business/
+        // Enterprise plans. Avoids a flash of the badge before JS could hide
+        // it. The template reads `$cb_show_branding`.
+        $cb_show_branding = $this->should_show_convertybot_branding();
+
         // Include template
         include CONVERTYBOT_PLUGIN_PATH . 'templates/frontend/chatbot-widget.php';
+    }
+
+    /**
+     * v2.3.0 — Decide whether the widget can actually serve a conversation
+     * right now. Fail-open on network/API errors so a temporary backend
+     * outage does not make the widget vanish for real shops.
+     *
+     * Cached in a 60-second transient to avoid hitting /merchant/plan on every
+     * pageview. Invalidated on 403/429 from /chat (see handle_chat) and via
+     * cb_invalidate_plan_snapshot() after admin plan changes.
+     */
+    private function is_widget_available() {
+        // v2.3.3 — hard-override signal. When `/chat` has recently returned
+        // 403 subscription_inactive or 429 quota_exceeded, we set a short-
+        // lived `convertybot_widget_denied` transient. This trumps whatever
+        // the plan snapshot says — useful because the snapshot cache can lag
+        // behind reality for up to 60s after a Stripe cancellation, and a
+        // customer reloading the page in that window would otherwise see
+        // the widget reappear only to have the next message 403 again.
+        $denied = get_transient('convertybot_widget_denied');
+        if ($denied) {
+            return false;
+        }
+
+        $snapshot = $this->get_plan_snapshot();
+
+        // No snapshot (no API key, network error, malformed response) → fail open.
+        if (!is_array($snapshot)) {
+            return true;
+        }
+
+        // Inactive subscription: canceled (v2) / cancelled (v1) / expired.
+        if (isset($snapshot['status'])) {
+            $status = strtolower((string) $snapshot['status']);
+            $inactive = array('canceled', 'cancelled', 'expired');
+            if (in_array($status, $inactive, true)) {
+                return false;
+            }
+        }
+
+        // Explicit flag from the API (preferred when present).
+        if (isset($snapshot['isActive']) && $snapshot['isActive'] === false) {
+            return false;
+        }
+
+        // Quota exhausted: plan limit reached AND no pack credits left.
+        if (isset($snapshot['quota']) && is_array($snapshot['quota'])) {
+            $q = $snapshot['quota'];
+            $limit = array_key_exists('conversationsLimit', $q) ? $q['conversationsLimit'] : null;
+            $used  = isset($q['conversationsUsed']) ? (int) $q['conversationsUsed'] : 0;
+            $extra = isset($q['extraConversations']) ? (int) $q['extraConversations'] : 0;
+
+            // null limit means unlimited — never exhausted.
+            if ($limit !== null && $used >= (int) $limit && $extra <= 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Fetch the cached plan snapshot, or refresh it from /api/merchant/plan.
+     * Returns the plan object, or null if unavailable (fail-open).
+     */
+    private function get_plan_snapshot() {
+        $cached = get_transient('convertybot_plan_snapshot');
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $plugin = function_exists('convertybot') ? convertybot() : null;
+        if (!$plugin) {
+            return null;
+        }
+
+        $api_key_raw = isset($this->options['api_key']) ? $this->options['api_key'] : '';
+        $api_key = method_exists($plugin, 'decrypt_api_key') ? $plugin->decrypt_api_key($api_key_raw) : $api_key_raw;
+        if (empty($api_key)) {
+            return null;
+        }
+
+        $api_url = method_exists($plugin, 'get_api_url') ? $plugin->get_api_url() : '';
+        if (empty($api_url)) {
+            return null;
+        }
+
+        $response = wp_remote_get($api_url . '/merchant/plan', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+            'timeout' => 5,       // short timeout — pageview path
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            // Cache a short negative marker so we don't retry on every pageview
+            // during an outage. `true` passes the is_array check above as false
+            // → fail-open branch runs.
+            set_transient('convertybot_plan_snapshot_error', 1, 60);
+            return null;
+        }
+
+        $code = wp_remote_retrieve_response_code($response);
+        if ($code !== 200) {
+            set_transient('convertybot_plan_snapshot_error', 1, 60);
+            return null;
+        }
+
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        $plan = is_array($body) && isset($body['plan']) && is_array($body['plan']) ? $body['plan'] : null;
+        if (!$plan) {
+            return null;
+        }
+
+        // v2.3.3 — 60-second TTL so plan changes from Stripe webhooks OR
+        // the support backend propagate to the storefront widget within a
+        // minute. 5-min TTL caused the "Powered by ConvertyBot" badge to
+        // stay hidden for minutes after downgrading from Pro to Starter,
+        // and the strategy-lock / widget-hide checks to lag on cancellation.
+        set_transient('convertybot_plan_snapshot', $plan, 60);
+        return $plan;
     }
     
     /**
@@ -567,8 +795,45 @@ class ConvertyBot_Frontend {
             return;
         }
 
+        $status_code = wp_remote_retrieve_response_code($response);
         $body_raw = wp_remote_retrieve_body($response);
         $body = json_decode($body_raw, true);
+
+        // V2: surface 403 subscription_inactive / 429 quota_exceeded verbatim to the frontend
+        // so the widget can hide itself or show a fallback message.
+        if (in_array((int) $status_code, array(402, 403, 429), true)) {
+            // v2.3.0 — drop the cached plan snapshot so the next pageview
+            // re-fetches /merchant/plan, sees the denial, and hides the
+            // widget entirely (see is_widget_available).
+            delete_transient('convertybot_plan_snapshot');
+
+            // v2.3.3 — also flip the hard-override "widget denied" flag so
+            // is_widget_available() hides the widget even if the plan
+            // snapshot refetch returns stale active-looking data (can happen
+            // if the backend and plugin cache disagree for a moment, or if
+            // /merchant/plan call fails and we fail-open on snapshot). Keep
+            // it long enough to cover a realistic user reload cycle, short
+            // enough to recover automatically after real reactivation.
+            set_transient('convertybot_widget_denied', 1, 10 * MINUTE_IN_SECONDS);
+
+            $error_code = is_array($body) && isset($body['code']) ? $body['code'] : (
+                $status_code === 429 ? 'quota_exceeded' : 'subscription_inactive'
+            );
+            wp_send_json_error(array(
+                'code' => $error_code,
+                'status' => (int) $status_code,
+                'message' => is_array($body) && isset($body['error']) ? $body['error'] : 'Service temporarily unavailable',
+            ), (int) $status_code);
+            return;
+        }
+
+        // v2.3.3 — on any successful /chat call, clear the denied flag. If
+        // the merchant reactivated the subscription, this immediately
+        // unblocks the widget for the next pageview without waiting for
+        // the 10-minute transient TTL.
+        if ((int) $status_code === 200) {
+            delete_transient('convertybot_widget_denied');
+        }
 
         if (!$body || !isset($body['success'])) {
             wp_send_json_error(esc_html__('Invalid response from AI service.', 'convertybot'));
@@ -632,7 +897,74 @@ class ConvertyBot_Frontend {
             'timestamp' => current_time('c')
         ));
     }
-    
+
+    /**
+     * v2.4.0 — Fetch a chat session's message history from the backend.
+     * Triggered by the widget's loadSessionFromServer() fallback when
+     * localStorage was wiped but the convertybot_session_id cookie still
+     * holds a valid id (private window first refresh, ITP eviction, or
+     * iframe storage partitioning).
+     *
+     * Calls the backend GET /api/chat/sessions/{id}/messages and returns
+     * the messages array shaped for the widget's restoreMessages() loop.
+     */
+    public function handle_get_session_history() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'convertybot_frontend_nonce')) {
+            wp_send_json_error(esc_html__('Invalid nonce', 'convertybot'));
+            return;
+        }
+
+        $session_id = isset($_POST['session_id']) ? sanitize_text_field(wp_unslash($_POST['session_id'])) : '';
+        if (empty($session_id) || !preg_match('/^sess_[A-Za-z0-9_\-]+$/', $session_id)) {
+            wp_send_json_error(esc_html__('Invalid session id', 'convertybot'));
+            return;
+        }
+
+        $api_base = convertybot()->get_api_url();
+        $options  = get_option('convertybot_options', array());
+        $api_key  = '';
+        if (!empty($options['api_key']) && method_exists(convertybot(), 'decrypt_api_key')) {
+            $api_key = convertybot()->decrypt_api_key($options['api_key']);
+        }
+
+        // get_api_url() already includes the /api prefix.
+        $url = rtrim($api_base, '/') . '/chat/sessions/' . rawurlencode($session_id) . '/messages';
+        $response = wp_remote_get($url, array(
+            'timeout' => 8,
+            'headers' => array(
+                'Accept'    => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+        ));
+
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            wp_send_json_error(esc_html__('History fetch failed', 'convertybot'));
+            return;
+        }
+
+        // Backend shape: { success: true, data: [ { id, type, content, timestamp, ... } ], meta: ... }
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        $messages = array();
+        if (is_array($body)) {
+            $raw = isset($body['data']) && is_array($body['data']) ? $body['data']
+                 : (isset($body['messages']) && is_array($body['messages']) ? $body['messages'] : array());
+            foreach ($raw as $m) {
+                if (!is_array($m)) continue;
+                $type = isset($m['type']) ? $m['type'] : (isset($m['role']) ? $m['role'] : 'user');
+                $is_bot = ($type === 'assistant' || $type === 'bot');
+                $messages[] = array(
+                    'content'   => isset($m['content']) ? (string) $m['content'] : (isset($m['message']) ? (string) $m['message'] : ''),
+                    'role'      => $type,
+                    'type'      => $is_bot ? 'bot' : 'user',
+                    'timestamp' => isset($m['timestamp']) ? (string) $m['timestamp'] : '',
+                    'id'        => isset($m['id']) ? (string) $m['id'] : '',
+                );
+            }
+        }
+
+        wp_send_json_success(array('messages' => $messages));
+    }
+
     /**
      * Handle get products AJAX request
      */

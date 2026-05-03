@@ -1124,3 +1124,95 @@
         padding: 6px 10px;
     }
 }
+
+/* ================================================================
+   v2.1 — Powered-by footer badge
+   ================================================================
+   Sits below the chat input in a subtle, always-neutral style. The
+   previous rendering showed yellow because the host store's theme
+   was styling our <a> tag. We lock every child to our own color
+   tokens with enough specificity to override merchant-theme CSS.
+   Hidden via JS when plan.features.convertybot_branding_removal === true.
+================================================================ */
+.convertybot-chatbot .convertybot-branding,
+.convertybot-widget  .convertybot-branding,
+#convertybot-chatbot .convertybot-branding,
+.convertybot-branding[data-cb-branding] {
+    display: block;
+    text-align: center;
+    padding: 8px 12px;
+    margin: 0;
+    background: #ffffff;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 0 0 12px 12px;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    color: #8a94a6 !important;
+    letter-spacing: 0.02em;
+    user-select: none;
+    /* Defensive reset — merchant themes love to mess with small text */
+    text-transform: none !important;
+    text-shadow: none !important;
+    font-style: normal !important;
+    box-shadow: none;
+}
+/* The link inside — force our brand color, never the theme's <a>. */
+.convertybot-chatbot .convertybot-branding a,
+.convertybot-widget  .convertybot-branding a,
+#convertybot-chatbot .convertybot-branding a,
+.convertybot-branding[data-cb-branding] a {
+    color: #667eea !important;
+    text-decoration: none !important;
+    font-weight: 600 !important;
+    background: none !important;
+    padding: 0 !important;
+    border: none !important;
+    transition: color 0.15s ease;
+}
+.convertybot-chatbot .convertybot-branding a:hover,
+.convertybot-widget  .convertybot-branding a:hover,
+#convertybot-chatbot .convertybot-branding a:hover,
+.convertybot-branding[data-cb-branding] a:hover {
+    color: #4c5eb8 !important;
+    text-decoration: none !important;
+}
+/* Dark-mode aware */
+@media (prefers-color-scheme: dark) {
+    .convertybot-branding[data-cb-branding] {
+        background: #1a1d23;
+        border-top-color: rgba(255, 255, 255, 0.08);
+        color: #8a94a6 !important;
+    }
+}
+.convertybot-widget.convertybot-theme-dark .convertybot-branding[data-cb-branding],
+.convertybot-chatbot.convertybot-theme-dark .convertybot-branding[data-cb-branding] {
+    background: #1a1d23;
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ── v2.3.3 — Custom branding (avatar + logo) ── */
+.convertybot-avatar .convertybot-avatar-img {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.35);
+}
+.convertybot-header-text .convertybot-brand-logo {
+    max-height: 32px;
+    max-width: 140px;
+    width: auto;
+    object-fit: contain;
+    display: block;
+    margin-bottom: 2px;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.18));
+}
+.message-avatar .convertybot-msg-avatar-img {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}

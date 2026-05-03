@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ConvertyBot
  * Description: An intelligent AI-powered sales assistant for WooCommerce that helps visitors discover products, provides personalized recommendations, and generates dynamic discount codes to boost sales.
- * Version: 1.0.32
+ * Version: 2.4.3
  * Author: ConvertyBot, 2wstechnologies Team
  * Author URI: https://convertybot.com
  * License: GPL v2 or later
@@ -41,7 +41,7 @@ function convertybot_php_version_notice() {
 }
 
 // Define plugin constants
-define('CONVERTYBOT_VERSION', '1.0.32');
+define('CONVERTYBOT_VERSION', '2.4.3');
 define('CONVERTYBOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CONVERTYBOT_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CONVERTYBOT_PLUGIN_FILE', __FILE__);
@@ -105,6 +105,9 @@ class ConvertyBotChatbot {
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-user-tracking-enhanced.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-user-profile.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-consent-banner.php';
+        // v2.3.0 — first-run onboarding tour
+        require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-onboarding.php';
+        ConvertyBot_Onboarding::instance();
     }
     
     /**
@@ -183,8 +186,8 @@ class ConvertyBotChatbot {
             'shop_url' => get_site_url(),
             'shop_name' => get_bloginfo('name'),
             'shop_email' => get_option('admin_email'),
-            'subscription_status' => 'trial', // trial, active, expired
-            'subscription_tier' => 'free', // free, starter, professional, enterprise
+            'subscription_status' => 'trial', // trial, active, past_due, expired, cancelled
+            'subscription_tier' => 'free_trial', // free_trial, starter, growth, pro, business, enterprise
             'trial_ends_at' => gmdate('Y-m-d H:i:s', strtotime('+14 days')),
             'chatbot_enabled' => true,
             'auto_open' => false,
@@ -211,7 +214,8 @@ class ConvertyBotChatbot {
             'show_online_status' => true,
             'response_suggestions' => true,
             'theme_mode' => 'auto', // light, dark, auto
-            'engagement_level' => 4, // 1=Ghost, 2=Observer, 3=Zen, 4=Smart Seller, 5=Advisor, 6=Hunter, 7=Blitz
+            'engagement_level' => 4, // Legacy 1-7 integer (kept for BC). New model: enabled_strategies array.
+            'enabled_strategies' => array('ghost'), // New model: ghost, host, guide, advisor, hunter, closer, blitz
         );
 
         // FIXED: Preserve existing options on re-activation (don't destroy user settings)
@@ -229,6 +233,15 @@ class ConvertyBotChatbot {
             // Register with backend (fresh install)
             $this->options = $default_options;
             $this->register_shop_automatically();
+
+            // v2.3.0 — seed the onboarding tour flag so the new admin sees
+            // the welcome modal on their next page load.
+            if (class_exists('ConvertyBot_Onboarding')) {
+                ConvertyBot_Onboarding::mark_fresh_install();
+            } else {
+                require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-onboarding.php';
+                ConvertyBot_Onboarding::mark_fresh_install();
+            }
         } else {
             // Existing install — merge defaults (add missing keys) but keep user values
             // array_merge: $default_options first so $existing_options overrides
@@ -270,9 +283,43 @@ class ConvertyBotChatbot {
         // Clear scheduled events
         wp_clear_scheduled_hook('convertybot_sync_products');
         wp_clear_scheduled_hook('convertybot_cleanup_sessions');
-        
+
+        // v2.3.3 — tell the backend to disable every active coupon rule
+        // for this shop. Without this, rules lived on server-side forever
+        // even though the WP admin UI was dead, so the bot kept offering
+        // discounts on an uninstalled plugin. Best-effort: a network hiccup
+        // here must not block deactivation (merchant would be stuck).
+        $this->disable_backend_coupon_rules_on_deactivate();
+
         // Flush rewrite rules
         flush_rewrite_rules();
+    }
+
+    /**
+     * v2.3.3 — fire a synchronous POST to /api/coupons/rules/disable-all
+     * using the stored API key. Logs on failure but never blocks.
+     */
+    private function disable_backend_coupon_rules_on_deactivate() {
+        try {
+            $api_url = $this->get_api_url();
+            $opts = get_option('convertybot_options', array());
+            $raw_key = isset($opts['api_key']) ? $opts['api_key'] : '';
+            $api_key = method_exists($this, 'decrypt_api_key') ? $this->decrypt_api_key($raw_key) : $raw_key;
+            if (empty($api_url) || empty($api_key)) return;
+
+            wp_remote_post($api_url . '/coupons/rules/disable-all', array(
+                'headers' => array(
+                    'Content-Type' => 'application/json',
+                    'X-API-Key'    => $api_key,
+                ),
+                'body'      => '{}',
+                'timeout'   => 8,
+                'sslverify' => false,
+                'blocking'  => true, // fire synchronously — it's a one-shot on deactivate
+            ));
+        } catch (Exception $e) {
+            error_log('ConvertyBot: coupon-rule disable-all failed on deactivate — ' . $e->getMessage());
+        }
     }
     
     /**

@@ -869,6 +869,18 @@
      * Export sessions to CSV
      */
     function exportSessions() {
+        // v2.3.0 — gate client-side CSV export against subscription / plan features.
+        var gate = window.convertyBotExportGate;
+        if (gate && gate.allowed === false) {
+            var msg = (gate.messages && gate.messages[gate.reason]) ||
+                      'Export is not available on your current plan.';
+            var cta = (gate.messages && gate.messages.upgradeCta) || 'Manage subscription';
+            if (window.confirm(msg + '\n\n' + cta + '?') && gate.upgradeUrl) {
+                window.location.href = gate.upgradeUrl;
+            }
+            return;
+        }
+
         if (!sessionsData || !sessionsData.sessions || sessionsData.sessions.length === 0) {
             alert('No sessions to export');
             return;

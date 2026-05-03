@@ -25,17 +25,45 @@
         init: function() {
             // Check if config exists
             if (typeof convertyBotConfig === 'undefined') {
-                console.error('ConvertyBot Chat: Configuration not found');
                 return;
             }
+
+            // One-shot legacy purge. The pre-2.4.0 builds wrote an encrypted
+            // blob that decryptData silently failed on (UTF-8 edge cases),
+            // causing the first-refresh-after-cold-start to wipe the chat
+            // history. The new code uses plain JSON. If a visitor still has
+            // the old blob in localStorage from before the upgrade,
+            // JSON.parse will throw and we eagerly drop it on the FIRST
+            // init after upgrade so the next save uses the new format from
+            // a clean slate. The migration marker prevents this from
+            // re-firing on every subsequent visit.
+            try {
+                if (!localStorage.getItem('convertybot_migrated_v240')) {
+                    var stableKey = this.generateStableSessionKey
+                        ? this.generateStableSessionKey()
+                        : null;
+                    if (stableKey) {
+                        var legacyKey = 'convertybot_session_' + stableKey;
+                        var legacyVal = localStorage.getItem(legacyKey);
+                        if (legacyVal && legacyVal.length > 0) {
+                            try {
+                                JSON.parse(legacyVal);
+                            } catch (parseErr) {
+                                localStorage.removeItem(legacyKey);
+                            }
+                        }
+                    }
+                    localStorage.setItem('convertybot_migrated_v240', '1');
+                }
+            } catch (e) { /* localStorage unavailable — best-effort migration */ }
 
             // Load proactive welcome message from sessionStorage (set by proactive engine)
             try {
                 this._proactiveWelcomeMessage = sessionStorage.getItem('convertybot_proactive_welcome') || null;
             } catch (e) { this._proactiveWelcomeMessage = null; }
 
-            // Initialize persistent guest ID
-            // Use global guest ID if available (set by guest-id-cookie.js)
+            // Initialize persistent guest ID. Use global guest ID if available
+            // (set by guest-id-cookie.js), otherwise generate one.
             if (window.convertyBotGuestId) {
                 this.guestId = window.convertyBotGuestId;
             } else {
@@ -45,7 +73,22 @@
             // Generate stable session key
             this.sessionKey = 'convertybot_session_' + this.generateStableSessionKey();
 
-            // ✅ FIXED: Re-enabled session caching now that language bug is resolved
+            // v2.4.3 — adopt the survival-cookie sessionId BEFORE loadSession
+            // runs. Previously, loadSession could fail (rare race / storage
+            // eviction), createNewLocalSession would mint a brand-new
+            // temp id, and the chat history that the backend had stored
+            // under the cookie's sessionId became unreachable. Adopting the
+            // cookie up front means even when localStorage is empty, the
+            // server-side rehydration call below uses the canonical id and
+            // the conversation comes back. The cookie was set by every
+            // saveSession() in v2.3.3+, so any returning visitor has it.
+            try {
+                var sessionCookieMatch = document.cookie.match(/(?:^|;\s*)convertybot_session_id=([^;]+)/);
+                if (sessionCookieMatch) {
+                    this.sessionId = decodeURIComponent(sessionCookieMatch[1]);
+                }
+            } catch (e) { /* cookies unavailable */ }
+
             const hasExistingSession = this.loadSession();
 
             // Handle autoOpen setting
@@ -61,6 +104,9 @@
             // Show the widget
             $('#convertybot-widget').show();
 
+            // V2: respect Powered-by branding flag from localized config
+            this.applyBrandingPreference();
+
             // Start session (will only create backend session if no local session exists)
             this.startSession();
 
@@ -68,6 +114,16 @@
             if (!hasExistingSession && !this.sessionId) {
                 this.createNewLocalSession();
             }
+
+            // v2.4.0 — server-side rehydration ALWAYS runs on init (not just
+            // when localStorage was empty). The chat backend persists every
+            // message via ChatService → MongoDB; localStorage is just a
+            // perf cache. If localStorage somehow lost the first exchange
+            // (legacy encrypted-data migration failure, race between
+            // multiple saveSession calls, browser eviction), the cookie
+            // still has the canonical sessionId and the server still has
+            // the history. Best-effort, async, idempotent.
+            this.loadSessionFromServer();
 
             // Bind events
             this.bindEvents();
@@ -175,9 +231,21 @@
                     type: 'POST',
                     data: sessionData,
                     success: (response) => {
-                        if (response.success && response.data.session_id) {
+                        // v2.4.0 — only adopt the server-generated session_id
+                        // when we don't already have one client-side. The
+                        // previous version unconditionally overwrote
+                        // this.sessionId with the PHP UUID even if a local
+                        // session id had already been used to send the first
+                        // user message. That created a split: the first
+                        // exchange was persisted under the temp/local id on
+                        // both client and backend, but every subsequent save
+                        // (including this very callback's saveSession) wrote
+                        // localStorage under the new PHP id — orphaning the
+                        // first pair on every refresh because loadSession
+                        // restored under the new id while the messages had
+                        // been associated with the old one.
+                        if (response.success && response.data && response.data.session_id && !this.sessionId) {
                             this.sessionId = response.data.session_id;
-                            // Save the session with the new backend session ID
                             this.saveSession();
                         }
                     },
@@ -564,26 +632,107 @@
                 error: (xhr, status, error) => {
                     this.hideTyping();
                     console.error('Chat error:', error);
+
+                    // V2: detect subscription_inactive (403) / quota_exceeded (429) and react.
+                    var code = null;
+                    var msg = null;
+                    try {
+                        if (xhr.responseJSON && xhr.responseJSON.data) {
+                            code = xhr.responseJSON.data.code || null;
+                            msg = xhr.responseJSON.data.message || null;
+                        }
+                    } catch (e) { /* no-op */ }
+
+                    if (xhr.status === 403 || code === 'subscription_inactive') {
+                        this.handleSubscriptionInactive();
+                        return;
+                    }
+                    if (xhr.status === 429 || code === 'quota_exceeded') {
+                        this.handleQuotaExceeded(msg);
+                        return;
+                    }
+
                     this.addMessage('Sorry, I\'m having trouble connecting. Please try again later.', 'bot');
                 }
             });
-            
+
             // Track event
             this.trackEvent('message_sent', { message: message });
+        },
+
+        /**
+         * V2: Subscription inactive — hide the widget completely.
+         * Triggered by 403 subscription_inactive from backend.
+         */
+        handleSubscriptionInactive: function() {
+            try {
+                $('#convertybot-widget').hide().attr('data-inactive', 'true');
+                $('#convertybot-chat-button').hide();
+                $('#convertybot-chat-window').hide();
+                if (window.ConvertyBotProactive && typeof window.ConvertyBotProactive.stop === 'function') {
+                    window.ConvertyBotProactive.stop();
+                }
+            } catch (e) { /* silent */ }
+        },
+
+        /**
+         * V2: Quota exceeded — replace chat interface with a fallback message.
+         * Triggered by 429 quota_exceeded from backend.
+         */
+        handleQuotaExceeded: function(backendMessage) {
+            var email = (convertyBotConfig && convertyBotConfig.supportEmail) || 'support@example.com';
+            var fallback = backendMessage
+                || ("We're currently unavailable. Please email us at " + email + " and we'll get back to you shortly.");
+
+            var $window = $('#convertybot-chat-window');
+            if (!$window.length) { return; }
+
+            // Remove input + products + typing to keep a static fallback panel
+            $window.find('.convertybot-chat-input').hide();
+            $window.find('.convertybot-products').hide();
+            $window.find('.convertybot-typing').hide();
+            $window.find('.convertybot-chat-messages').html(
+                '<div class="convertybot-message bot convertybot-quota-fallback">'
+                + '  <div class="message-content">'
+                + '    <div class="message-bubble">' + this.escapeHtml(fallback)
+                + '      <br><br><a href="mailto:' + this.escapeHtml(email) + '" class="convertybot-mailto-cta">' + this.escapeHtml(email) + '</a>'
+                + '    </div>'
+                + '  </div>'
+                + '</div>'
+            );
+        },
+
+        /**
+         * V2: Honour `convertybot_branding` flag from localized config — hide the
+         * "Powered by ConvertyBot" footer when the merchant has paid for branding removal.
+         * The current widget template doesn't include a branding footer yet, but we
+         * future-proof by hiding any node flagged `.convertybot-branding`.
+         */
+        applyBrandingPreference: function() {
+            var branded = !convertyBotConfig || convertyBotConfig.convertybot_branding !== false;
+            if (!branded) {
+                $('.convertybot-branding, .convertybot-powered-by, [data-cb-branding]').hide();
+            }
         },
         
         // Add message to chat
         addMessage: function(message, type) {
             const messagesContainer = $('#convertybot-chat-messages');
             const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            
+
+            // v2.3.3 — use the merchant's custom bot avatar when set
+            // (Configuration → Appearance → Custom branding). Plan-gated
+            // server-side; will be empty for shops without custom_branding.
+            const customAvatar = (window.convertyBotConfig && window.convertyBotConfig.customAvatarUrl) || '';
+            const botAvatarHtml = customAvatar
+                ? '<img src="' + customAvatar.replace(/"/g, '&quot;') + '" alt="" class="convertybot-msg-avatar-img">'
+                : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/><path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="currentColor"/></svg>';
+            const userAvatarHtml = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 12C14.21 12 16 10.21 16 8C16 5.79 14.21 4 12 4C9.79 4 8 5.79 8 8C8 10.21 9.79 12 12 12ZM12 14C9.33 14 4 15.34 4 18V20H20V18C20 15.34 14.67 14 12 14Z" fill="currentColor"/></svg>';
+
             const messageHtml = `
                 <div class="convertybot-message ${type}">
                     <div class="message-avatar">
-                        ${type === 'bot' ? 
-                            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/><path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20C9.33 20 6.99 18.78 5.45 16.88C5.49 14.44 9.55 13.1 12 13.1C14.44 13.1 18.51 14.44 18.55 16.88C17.01 18.78 14.67 20 12 20Z" fill="currentColor"/></svg>' :
-                            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 12C14.21 12 16 10.21 16 8C16 5.79 14.21 4 12 4C9.79 4 8 5.79 8 8C8 10.21 9.79 12 12 12ZM12 14C9.33 14 4 15.34 4 18V20H20V18C20 15.34 14.67 14 12 14Z" fill="currentColor"/></svg>'
-                        }
+                        ${type === 'bot' ? botAvatarHtml : userAvatarHtml}
                     </div>
                     <div class="message-content">
                         <div class="message-bubble">${type === 'bot' ? this.formatMarkdown(message) : this.escapeHtml(message)}</div>
@@ -1224,12 +1373,26 @@
         },
 
         // Session management methods
+        //
+        // v2.4.0 — chat persistence rewrite. The previous version round-tripped
+        // session data through a btoa/escape "encryption" that occasionally
+        // failed silently for sessions containing UTF-8 (French accents, smart
+        // quotes), causing decryptData to return null. loadSession then wiped
+        // localStorage and returned false, so the first conversation after a
+        // cold start was lost on the very first refresh — exactly the symptom
+        // observed in production logs (sessionId rotated to a fresh PHP UUID,
+        // messages array empty, despite a clean ~19 s gap between save+reload).
+        //
+        // The "encryption" provided zero security to begin with: the key was
+        // a 16-char btoa('convertybot_chat_' + window.location.hostname), so
+        // anyone reading the localStorage could trivially derive it. We now
+        // store plain JSON, gated by JSON.parse to detect tampering, and
+        // additionally fall back to a server-side fetch of the conversation
+        // history if localStorage is empty/corrupt but a session-id cookie
+        // survives — restoring the chat across browser/storage edge cases
+        // (private windows, ITP eviction, iframe storage partitioning).
         loadSession: function() {
             try {
-                // ✅ FIXED APPROACH: localStorage for cross-tab sharing
-                // Key insight: sessionStorage is NOT shared between tabs!
-                // So we use localStorage timestamps to detect browser close/reopen
-
                 const sessionData = localStorage.getItem(this.sessionKey);
                 const lastHeartbeat = localStorage.getItem('convertybot_heartbeat');
                 const now = Date.now();
@@ -1237,82 +1400,152 @@
                 // Set heartbeat for this tab (updated every time a tab is active)
                 localStorage.setItem('convertybot_heartbeat', now.toString());
 
-                if (sessionData) {
-                    // Try to decrypt the data
-                    const session = this.decryptData(sessionData);
+                if (!sessionData) {
+                    return false;
+                }
+
+                var session = null;
+                try {
+                    session = JSON.parse(sessionData);
+                } catch (parseErr) {
+                    // Migration path: legacy sessions were stored as encrypted
+                    // base64. Try the old decryptData once; if that also fails,
+                    // wipe and start fresh.
+                    if (typeof this.decryptData === 'function') {
+                        session = this.decryptData(sessionData);
+                    }
                     if (!session) {
                         localStorage.removeItem(this.sessionKey);
                         return false;
                     }
-
-                    const lastActivity = session.lastActivity || session.createdAt;
-                    const inactivityTime = now - lastActivity;
-                    const sessionTimeout = 30 * 60 * 1000; // 30 minutes
-
-                    // Check if this is a NEW browser session (browser was closed and reopened)
-                    // A new browser session is detected when:
-                    // 1. Session data exists but is older than 30 minutes (timeout)
-                    // 2. AND there was no recent heartbeat (browser was closed)
-                    const heartbeatAge = lastHeartbeat ? (now - parseInt(lastHeartbeat)) : Infinity;
-                    const browserWasClosed = heartbeatAge > 60000; // No heartbeat for 1+ minute = browser was closed
-
-                    if (inactivityTime >= sessionTimeout && browserWasClosed) {
-                        // Session expired AND browser was closed - start fresh
-                        localStorage.removeItem(this.sessionKey);
-                        return false;
-                    }
-
-                    if (inactivityTime < sessionTimeout) {
-                        // Session is still valid - load it (works across tabs!)
-                        this.sessionId = session.sessionId;
-                        this.messageHistory = session.messages || [];
-
-                        // Restore messages to UI
-                        this.restoreMessages();
-                        return true;
-                    } else {
-                        // Session timed out but browser wasn't closed
-                        // This means user was inactive for 30+ min but kept browser open
-                        localStorage.removeItem(this.sessionKey);
-                        return false;
-                    }
                 }
 
-                // No existing session found
-                return false;
+                if (!session || typeof session !== 'object') {
+                    localStorage.removeItem(this.sessionKey);
+                    return false;
+                }
+
+                var lastActivity = Number(session.lastActivity) || Number(session.createdAt) || 0;
+                var inactivityTime = lastActivity > 0 ? (now - lastActivity) : Infinity;
+                var sessionTimeout = 30 * 60 * 1000; // 30 minutes
+
+                // Heartbeat is informational only (kept for cross-tab "browser
+                // closed" detection downstream). It MUST NOT gate session
+                // restore on its own — a stale heartbeat after a refresh used
+                // to combine with a perfectly fresh lastActivity to silently
+                // drop the conversation.
+                var heartbeatAge = lastHeartbeat ? (now - parseInt(lastHeartbeat, 10)) : Infinity;
+                var browserWasClosed = heartbeatAge > 60000;
+
+                if (inactivityTime >= sessionTimeout) {
+                    // Session timed out (browser closed or inactive 30+ min).
+                    localStorage.removeItem(this.sessionKey);
+                    return false;
+                }
+
+                // Session is fresh — restore in-memory state and re-render.
+                this.sessionId = session.sessionId || null;
+                this.sessionCreatedAt = Number(session.createdAt) || now;
+                this.messageHistory = Array.isArray(session.messages) ? session.messages : [];
+                this.restoreMessages();
+                return true;
 
             } catch (error) {
-                console.error('Error loading session:', error);
+                console.error('[ConvertyBot] loadSession error:', error);
                 return false;
             }
         },
 
-        saveSession: function() {
-            // ✅ FIX: Use localStorage for cross-tab persistence with activity tracking
+        /**
+         * v2.4.0 — server-side fallback: if localStorage was wiped (private
+         * window first refresh, ITP eviction, iframe storage partition) but a
+         * session-id cookie survived, fetch the conversation history from the
+         * backend and re-hydrate the widget. Best-effort; failures are silent.
+         */
+        loadSessionFromServer: function() {
             try {
-                const now = Date.now();
+                // Resolve the session id(s) to query the backend with. Prefer
+                // a survival cookie from a previous visit (it points at the
+                // canonical backend ChatSession that already has the
+                // history). Fall back to the in-memory id from loadSession /
+                // createNewLocalSession. Querying the freshly-minted local
+                // id alone would always come back empty on the first visit.
+                var cookieMatch = document.cookie.match(/(?:^|;\s*)convertybot_session_id=([^;]+)/);
+                var cookieSessionId = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null;
+                var serverSessionId = cookieSessionId || this.sessionId || null;
+                if (!serverSessionId) return;
+
+                var self = this;
+                var localCount = (this.messageHistory && this.messageHistory.length) || 0;
+
+                $.ajax({
+                    url: convertyBotConfig.ajaxUrl,
+                    type: 'POST',
+                    data: {
+                        action: 'convertybot_get_session_history',
+                        nonce: convertyBotConfig.nonce,
+                        session_id: serverSessionId,
+                    },
+                    success: function (resp) {
+                        if (!resp || !resp.success || !resp.data || !Array.isArray(resp.data.messages)) return;
+                        var serverMsgs = resp.data.messages;
+                        // Only adopt server history when it strictly contains
+                        // more messages than the local copy. Prevents
+                        // overwriting unsaved-yet messages and avoids
+                        // round-tripping the same data on every refresh.
+                        if (serverMsgs.length <= localCount) return;
+                        self.sessionId = serverSessionId;
+                        self.messageHistory = serverMsgs.map(function (m) {
+                            return {
+                                content: m.content || '',
+                                type: m.role === 'assistant' || m.type === 'bot' ? 'bot' : 'user',
+                                timestamp: m.timestamp || '',
+                                id: m.id || (Date.now() + '_' + Math.random().toString(36).substr(2, 9)),
+                            };
+                        });
+                        self.restoreMessages();
+                        self.saveSession();
+                    },
+                    error: function () { /* silent — fallback only */ },
+                });
+            } catch (e) { /* silent */ }
+        },
+
+        saveSession: function() {
+            // v2.4.0 — plain JSON persistence (see loadSession comment).
+            try {
+                var now = Date.now();
 
                 // Update heartbeat to show this browser is still active
                 localStorage.setItem('convertybot_heartbeat', now.toString());
 
-                const sessionData = {
+                var sessionData = {
                     sessionId: this.sessionId,
                     messages: this.messageHistory,
                     createdAt: this.sessionCreatedAt || now,
-                    lastActivity: now // Track last activity for session timeout
+                    lastActivity: now
                 };
 
-                // Store creation time for future saves
                 if (!this.sessionCreatedAt) {
                     this.sessionCreatedAt = sessionData.createdAt;
                 }
 
-                // Encrypt the session data before saving
-                const encryptedData = this.encryptData(sessionData);
-                if (encryptedData) {
-                    localStorage.setItem(this.sessionKey, encryptedData);
-                } else {
-                    console.error('Failed to encrypt session data');
+                localStorage.setItem(this.sessionKey, JSON.stringify(sessionData));
+
+                // v2.3.3 — also stamp the raw session id into a cookie so
+                // server-side PHP (the thank-you page's
+                // woocommerce_order_status_completed hook) can read it and
+                // attribute the WooCommerce order to the chat session. Without
+                // this, ChatSession.conversion.orderValue never landed and the
+                // Analytics dashboard's Avg Order Value + Conversion Rate
+                // stayed at 0 even though the Shop-level revenue counter
+                // showed the real money.
+                if (this.sessionId) {
+                    try {
+                        const sevenDays = 7 * 24 * 60 * 60;
+                        document.cookie = 'convertybot_session_id=' + encodeURIComponent(this.sessionId) +
+                            '; Max-Age=' + sevenDays + '; Path=/; SameSite=Lax';
+                    } catch (e) { /* cookie write can fail under strict privacy modes — safe to ignore */ }
                 }
             } catch (error) {
                 console.error('Error saving session:', error);

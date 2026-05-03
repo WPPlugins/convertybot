@@ -45,9 +45,20 @@ class ConvertyBot_Admin {
         add_action('wp_ajax_convertybot_update_conversation_status', array($this, 'ajax_update_conversation_status'));
         add_action('wp_ajax_convertybot_add_conversation_tag', array($this, 'ajax_add_conversation_tag'));
         
-        // Subscription/Payment AJAX handlers
+        // Subscription/Payment AJAX handlers (legacy — kept for BC)
         add_action('wp_ajax_convertybot_create_checkout', array($this, 'ajax_create_checkout'));
         add_action('wp_ajax_convertybot_customer_portal', array($this, 'ajax_customer_portal'));
+
+        // V2 Subscription AJAX handlers — hit /api/merchant/* endpoints
+        add_action('wp_ajax_convertybot_get_plan', array($this, 'ajax_get_plan'));
+        // v2.3.3 — Developer tab: public-API activity log feed
+        add_action('wp_ajax_convertybot_public_api_log', array($this, 'ajax_public_api_log'));
+        add_action('wp_ajax_convertybot_get_usage', array($this, 'ajax_get_usage'));
+        add_action('wp_ajax_convertybot_merchant_checkout', array($this, 'ajax_merchant_checkout'));
+        add_action('wp_ajax_convertybot_merchant_portal', array($this, 'ajax_merchant_portal'));
+        // Lightweight feature-flag fetch used by configuration.php to gate fields client-side.
+        add_action('wp_ajax_convertybot_get_plan_features', array($this, 'ajax_get_plan_features'));
+        add_action('wp_ajax_convertybot_save_strategies', array($this, 'ajax_save_strategies'));
 
         // Coupon AJAX handlers
         add_action('wp_ajax_convertybot_toggle_coupon_rule', array($this, 'ajax_toggle_coupon_rule'));
@@ -73,8 +84,213 @@ class ConvertyBot_Admin {
 
         // Re-register shop with backend (for when API key or URL changes)
         add_action('wp_ajax_convertybot_register_shop', array($this, 'ajax_register_shop'));
+
+        // Integrations (Klaviyo, Mailchimp, …) — 2.2.0
+        add_action('wp_ajax_convertybot_integrations_list',       array($this, 'ajax_integrations_list'));
+        add_action('wp_ajax_convertybot_integration_connect',     array($this, 'ajax_integration_connect'));
+        add_action('wp_ajax_convertybot_integration_disconnect',  array($this, 'ajax_integration_disconnect'));
+        add_action('wp_ajax_convertybot_integration_audiences',   array($this, 'ajax_integration_audiences'));
+        add_action('wp_ajax_convertybot_integration_configure',   array($this, 'ajax_integration_configure'));
+        // Observability (activity log, sample payloads, send-test) — 2.2.1
+        add_action('wp_ajax_convertybot_integration_activity',    array($this, 'ajax_integration_activity'));
+        add_action('wp_ajax_convertybot_integration_samples',     array($this, 'ajax_integration_samples'));
+        add_action('wp_ajax_convertybot_integration_test',        array($this, 'ajax_integration_test'));
     }
     
+    /**
+     * v2.3.0 — Derive the export-gate state passed to every admin page that
+     * has client-side export buttons (analytics, visitor journeys). Answers
+     * the question: "is this admin even allowed to export data right now?"
+     *
+     * Source of truth is the cached plan snapshot in transient
+     * `convertybot_plan_snapshot` (populated by class-frontend's widget
+     * check and the ajax_get_plan call). If the snapshot is missing we
+     * fetch it on demand — cheap since it's one request per pageload.
+     *
+     * Fail-open: if the API is unreachable or the snapshot is malformed,
+     * we let the export go through rather than blocking a legitimate paying
+     * customer over a transient backend hiccup. Backend `requireFeature`
+     * gates are the hard line — this client check is UX polish so the
+     * user doesn't sit through a failed export to learn their plan can't
+     * do it.
+     *
+     * @return array { allowed: bool, reason: string, upgradeUrl: string, messages: array }
+     */
+
+    /**
+     * v2.3.3 — AJAX proxy → GET /api/merchant/public-api-log. Feeds the
+     * Developer tab's "API call history" panel. Forwards query args
+     * (limit, offset, status, path, sinceIso) verbatim.
+     */
+    public function ajax_public_api_log() {
+        check_ajax_referer('convertybot_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        if (!$plugin) { wp_send_json_error(array('error' => 'plugin_unavailable')); return; }
+
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options', array());
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+        if (empty($api_url) || empty($api_key)) {
+            wp_send_json_error(array('error' => 'api_not_configured'));
+            return;
+        }
+
+        $params = array();
+        foreach (array('limit', 'offset', 'status', 'path', 'sinceIso') as $k) {
+            if (isset($_GET[$k]) && $_GET[$k] !== '') {
+                $params[$k] = sanitize_text_field(wp_unslash($_GET[$k]));
+            }
+        }
+        $qs = !empty($params) ? '?' . http_build_query($params) : '';
+
+        $response = wp_remote_get($api_url . '/merchant/public-api-log' . $qs, array(
+            'headers'   => array('X-API-Key' => $api_key),
+            'timeout'   => 10,
+            'sslverify' => false,
+        ));
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error'  => isset($body['error']) ? $body['error'] : 'fetch_failed',
+                'status' => $code,
+            ));
+            return;
+        }
+        wp_send_json_success($body);
+    }
+
+    /**
+     * v2.3.3 — push the merchant's public API token + CORS allowlist to
+     * the ConvertyBot backend. The backend's /api/public/* router looks
+     * up the shop by `publicApiToken`, so without this sync the token is
+     * unrecognised even if it's stored locally. Best-effort: failure
+     * here just means the merchant's external apps will see a 401 until
+     * the next save retries.
+     */
+    private function sync_public_api_token_to_backend($token, $allowed_origins) {
+        $plugin = function_exists('convertybot') ? convertybot() : null;
+        if (!$plugin) return;
+
+        $api_url = method_exists($plugin, 'get_api_url') ? $plugin->get_api_url() : '';
+        $opts = get_option('convertybot_options', array());
+        $raw_key = isset($opts['api_key']) ? $opts['api_key'] : '';
+        $api_key = method_exists($plugin, 'decrypt_api_key')
+            ? $plugin->decrypt_api_key($raw_key) : $raw_key;
+        if (empty($api_url) || empty($api_key)) return;
+
+        wp_remote_post($api_url . '/merchant/api-token', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key'    => $api_key,
+            ),
+            'body' => wp_json_encode(array(
+                'token'          => (string) $token,
+                'allowedOrigins' => is_array($allowed_origins) ? array_values($allowed_origins) : array(),
+            )),
+            'timeout'   => 10,
+            'sslverify' => false,
+            'blocking'  => false, // fire-and-forget
+        ));
+    }
+
+    private function get_export_gate_data() {
+        $subscription_url = admin_url('admin.php?page=convertybot-subscription');
+
+        $default_allow = array(
+            'allowed'    => true,
+            'reason'     => '',
+            'upgradeUrl' => $subscription_url,
+            'messages'   => array(
+                'inactive'   => __('Your subscription is inactive. Reactivate your plan to export analytics.', 'convertybot'),
+                'no_feature' => __('Data export is available on Pro and Business plans. Upgrade to unlock.', 'convertybot'),
+                'upgradeCta' => __('Manage subscription', 'convertybot'),
+            ),
+        );
+
+        // v2.3.1 — always fetch a fresh snapshot for the gate. The transient
+        // cache is fine for the widget's per-pageview check (5-min staleness
+        // ≈ tolerable), but for the analytics admin pages it's too long: a
+        // merchant who cancels via Stripe Portal and refreshes the admin page
+        // would still see Export allowed for up to 5 minutes. One extra
+        // /merchant/plan call per page load is a cheap price for correctness.
+        // We still update the transient so the widget-hide path benefits
+        // from the same fresh data without re-fetching.
+        $plugin = function_exists('convertybot') ? convertybot() : null;
+        if (!$plugin) return $default_allow;
+
+        $options = get_option('convertybot_options', array());
+        $raw_key = isset($options['api_key']) ? $options['api_key'] : '';
+        $api_key = method_exists($plugin, 'decrypt_api_key')
+            ? $plugin->decrypt_api_key($raw_key) : $raw_key;
+        if (empty($api_key)) return $default_allow;
+
+        $api_url = method_exists($plugin, 'get_api_url') ? $plugin->get_api_url() : '';
+        if (empty($api_url)) return $default_allow;
+
+        $response = wp_remote_get($api_url . '/merchant/plan', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key'    => $api_key,
+            ),
+            'timeout'   => 5,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            // Network / backend hiccup — fall back to the cached snapshot if
+            // we have one, otherwise fail open so a temporary outage doesn't
+            // lock out a legitimate paying customer.
+            $snapshot = get_transient('convertybot_plan_snapshot');
+            if (!is_array($snapshot)) return $default_allow;
+        } else {
+            $body = json_decode(wp_remote_retrieve_body($response), true);
+            $snapshot = is_array($body) && isset($body['plan']) && is_array($body['plan']) ? $body['plan'] : null;
+            if (!$snapshot) {
+                return $default_allow;
+            }
+            set_transient('convertybot_plan_snapshot', $snapshot, 60);
+        }
+
+        // --- Gate rule 1: subscription must be active --------------------
+        $status   = isset($snapshot['status']) ? strtolower((string) $snapshot['status']) : '';
+        $inactive = array('canceled', 'cancelled', 'expired');
+        $is_active_explicit = isset($snapshot['isActive']) ? (bool) $snapshot['isActive'] : true;
+        if (in_array($status, $inactive, true) || !$is_active_explicit) {
+            return array(
+                'allowed'    => false,
+                'reason'     => 'inactive',
+                'upgradeUrl' => $subscription_url,
+                'messages'   => $default_allow['messages'],
+            );
+        }
+
+        // --- Gate rule 2: plan must have the `export` feature flag -------
+        $features = isset($snapshot['features']) && is_array($snapshot['features']) ? $snapshot['features'] : array();
+        $export_enabled = array_key_exists('export', $features)
+            ? (bool) $features['export']
+            : true; // unknown → fail open
+        if (!$export_enabled) {
+            return array(
+                'allowed'    => false,
+                'reason'     => 'no_feature',
+                'upgradeUrl' => $subscription_url,
+                'messages'   => $default_allow['messages'],
+            );
+        }
+
+        return $default_allow;
+    }
+
     /**
      * Add admin menu
      */
@@ -151,6 +367,32 @@ class ConvertyBot_Admin {
             'convertybot-subscription',
             array($this, 'subscription_page')
         );
+
+        // Integrations submenu — added in 2.2.0
+        add_submenu_page(
+            'convertybot',
+            __('Integrations', 'convertybot'),
+            __('Integrations', 'convertybot'),
+            'manage_options',
+            'convertybot-integrations',
+            array($this, 'integrations_page')
+        );
+    }
+
+    /**
+     * Render the integrations admin page (2.2.0).
+     */
+    public function integrations_page() {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to access this page.', 'convertybot'));
+        }
+        $template = CONVERTYBOT_PLUGIN_PATH . 'templates/admin/integrations.php';
+        if (file_exists($template)) {
+            include $template;
+        } else {
+            echo '<div class="wrap"><h1>' . esc_html__('Integrations', 'convertybot') . '</h1><p>' .
+                 esc_html__('Template missing.', 'convertybot') . '</p></div>';
+        }
     }
     
     /**
@@ -238,6 +480,55 @@ class ConvertyBot_Admin {
         // Array options
         if (isset($options['show_on_pages']) && is_array($options['show_on_pages'])) {
             $sanitized['show_on_pages'] = array_map('sanitize_text_field', $options['show_on_pages']);
+        }
+
+        // V2: enabled_strategies — whitelist against the 7 known strategies.
+        if (isset($options['enabled_strategies']) && is_array($options['enabled_strategies'])) {
+            $allowed = array('ghost', 'host', 'guide', 'advisor', 'hunter', 'closer', 'blitz');
+            $sanitized['enabled_strategies'] = array_values(array_intersect(
+                array_map('sanitize_text_field', $options['enabled_strategies']),
+                $allowed
+            ));
+            if (empty($sanitized['enabled_strategies'])) {
+                $sanitized['enabled_strategies'] = array('ghost');
+            }
+
+            // v2.3.3 — hard-stop legacy options-save path when subscription
+            // is inactive. The admin-configuration.js UI already disables
+            // toggles client-side, but a determined user POSTing to
+            // options.php directly would bypass it. Read the cached plan
+            // snapshot (populated by /merchant/plan calls) to see if the
+            // shop is active. If inactive, drop strategy edits and keep
+            // the existing value — parallels the backend's
+            // requireActiveSubscription() guard on /merchant/strategies.
+            $snapshot = get_transient('convertybot_plan_snapshot');
+            if (is_array($snapshot)) {
+                $status = isset($snapshot['status']) ? strtolower((string) $snapshot['status']) : '';
+                $is_active_explicit = isset($snapshot['isActive']) ? (bool) $snapshot['isActive'] : true;
+                $inactive = in_array($status, array('canceled', 'cancelled', 'expired'), true) || !$is_active_explicit;
+                if ($inactive) {
+                    // Keep whatever was previously saved; do not persist the new edit.
+                    $existing = get_option('convertybot_options', array());
+                    $sanitized['enabled_strategies'] = isset($existing['enabled_strategies']) && is_array($existing['enabled_strategies'])
+                        ? $existing['enabled_strategies']
+                        : array('ghost');
+                }
+            }
+
+            // v2.3.3 — single-strategy enforcement. The client-side UI already
+            // behaves as radio buttons (one selection at a time), but reject
+            // any hand-crafted multi-strategy POST server-side too. If the
+            // merchant ticked multiple, pick the highest-priority one and
+            // drop the rest.
+            if (count($sanitized['enabled_strategies']) > 1) {
+                $priority = array('blitz', 'closer', 'hunter', 'advisor', 'guide', 'host', 'ghost');
+                foreach ($priority as $slug) {
+                    if (in_array($slug, $sanitized['enabled_strategies'], true)) {
+                        $sanitized['enabled_strategies'] = array($slug);
+                        break;
+                    }
+                }
+            }
         }
 
         // API key (sensitive - sanitize but preserve)
@@ -386,6 +677,12 @@ class ConvertyBot_Admin {
                         'export_error' => __('Export failed. Please try again.', 'convertybot')
                     )
                 ));
+                // v2.3.0 — gate for the client-side CSV export button.
+                wp_localize_script(
+                    'convertybot-visitor-journeys-js',
+                    'convertyBotExportGate',
+                    $this->get_export_gate_data()
+                );
             }
 
             // Enqueue subscription page styles and scripts
@@ -404,12 +701,23 @@ class ConvertyBot_Admin {
             if ($hook === 'ai-chatbot_page_convertybot-analytics') {
                 wp_enqueue_style('convertybot-admin-analytics', CONVERTYBOT_PLUGIN_URL . 'assets/css/admin-analytics.css', array(), CONVERTYBOT_VERSION);
                 wp_enqueue_script('convertybot-admin-analytics-dashboard', CONVERTYBOT_PLUGIN_URL . 'assets/js/admin-analytics-dashboard.js', array('jquery', 'chart-js'), CONVERTYBOT_VERSION, true);
+                // v2.3.0 — gate for client-side CSV/PDF downloads (exportProductData,
+                // exportAllProducts, exportChartData, exportAnalyticsReport). The
+                // JS checks `window.convertyBotExportGate.allowed` before generating
+                // the file; backend endpoints also enforce via requireFeature('export').
+                wp_localize_script(
+                    'convertybot-admin-analytics-dashboard',
+                    'convertyBotExportGate',
+                    $this->get_export_gate_data()
+                );
             }
 
             // Enqueue configuration page styles and scripts
             if ($hook === 'ai-chatbot_page_convertybot-config') {
                 wp_enqueue_style('convertybot-admin-configuration', CONVERTYBOT_PLUGIN_URL . 'assets/css/admin-configuration.css', array(), CONVERTYBOT_VERSION);
-                wp_enqueue_script('convertybot-admin-configuration', CONVERTYBOT_PLUGIN_URL . 'assets/js/admin-configuration.js', array('jquery'), CONVERTYBOT_VERSION, true);
+                wp_enqueue_script('convertybot-admin-configuration', CONVERTYBOT_PLUGIN_URL . 'assets/js/admin-configuration.js', array('jquery', 'convertybot-admin-js'), CONVERTYBOT_VERSION, true);
+                // v2.3.3 — WP Media Library for custom-branding image pickers.
+                wp_enqueue_media();
             }
 
             // Enqueue main page scripts
@@ -433,12 +741,21 @@ class ConvertyBot_Admin {
      */
     public function admin_page() {
         $options = get_option('convertybot_options', array());
-        
+
         if (!$options['setup_completed']) {
             wp_safe_redirect(admin_url('admin.php?page=convertybot-setup'));
             exit;
         }
-        
+
+        // v2.3.3 — eagerly populate the plan snapshot before rendering so
+        // the dashboard's usage cards + stats show real numbers on the
+        // very first visit instead of placeholders. Cheap: one call to
+        // /merchant/plan, piggybacking on the same 60-second transient
+        // used by the storefront widget. Swallows errors — if the API is
+        // unreachable the template still renders with zeros + a
+        // "Backend API: Not reachable" status pill.
+        $this->get_export_gate_data();
+
         include CONVERTYBOT_PLUGIN_PATH . 'templates/admin/main.php';
     }
     
@@ -453,6 +770,13 @@ class ConvertyBot_Admin {
      * Configuration page
      */
     public function config_page() {
+        // v2.3.3 — eagerly refresh the cached plan snapshot before rendering
+        // so the server-rendered plan-gated UI (custom-branding pickers,
+        // status rows, locked overlays) reflects the LIVE plan from the
+        // backend rather than the stale `subscription_tier` WP option that
+        // never gets resynced after a Stripe-side change.
+        $this->get_export_gate_data();
+
         // Check if debug mode is requested
         if (isset($_GET['debug']) && sanitize_text_field(wp_unslash($_GET['debug'])) === '1') {
             include CONVERTYBOT_PLUGIN_PATH . 'templates/admin/configuration-debug.php';
@@ -2024,12 +2348,32 @@ class ConvertyBot_Admin {
             // Get current options
             $options = get_option('convertybot_options', array());
 
-            // Update only the fields that are being sent
-            if (isset($_POST['chatbot_enabled'])) {
+            // v2.3.3 — when the full configuration form is submitted (marked
+            // by `convertybot_form_complete=1`), apply unified checkbox
+            // semantics to every boolean: present in POST → true,
+            // absent → false. Without this marker we keep the old
+            // "preserve on absence" semantics so partial AJAX slices
+            // (a single tab, a single field) don't silently wipe other
+            // checkboxes.
+            $form_complete = isset($_POST['convertybot_form_complete']);
+            $all_boolean_keys = array(
+                'chatbot_enabled', 'auto_open', 'engagement_tracking', 'show_cookie_consent',
+                'sound_enabled', 'show_timestamps', 'show_typing_indicator', 'conversation_persistence',
+                'emoji_reactions', 'show_online_status', 'response_suggestions',
+            );
+            if ($form_complete) {
+                foreach ($all_boolean_keys as $bk) {
+                    $options[$bk] = isset($_POST[$bk]) && (string) $_POST[$bk] !== '' && $_POST[$bk] !== '0';
+                }
+            }
+
+            // Non-boolean fields below: only update when present (preserve
+            // on absence, since a missing text field shouldn't be cleared).
+            if (!$form_complete && isset($_POST['chatbot_enabled'])) {
                 $options['chatbot_enabled'] = (bool) $_POST['chatbot_enabled'];
             }
 
-            if (isset($_POST['auto_open'])) {
+            if (!$form_complete && isset($_POST['auto_open'])) {
                 $options['auto_open'] = (bool) $_POST['auto_open'];
             }
 
@@ -2069,7 +2413,7 @@ class ConvertyBot_Admin {
                 $options['typing_speed'] = sanitize_text_field(wp_unslash($_POST['typing_speed']));
             }
 
-            if (isset($_POST['sound_enabled'])) {
+            if (!$form_complete && isset($_POST['sound_enabled'])) {
                 $options['sound_enabled'] = (bool) $_POST['sound_enabled'];
             }
 
@@ -2077,27 +2421,27 @@ class ConvertyBot_Admin {
                 $options['sound_volume'] = floatval($_POST['sound_volume']);
             }
 
-            if (isset($_POST['show_timestamps'])) {
+            if (!$form_complete && isset($_POST['show_timestamps'])) {
                 $options['show_timestamps'] = (bool) $_POST['show_timestamps'];
             }
 
-            if (isset($_POST['show_typing_indicator'])) {
+            if (!$form_complete && isset($_POST['show_typing_indicator'])) {
                 $options['show_typing_indicator'] = (bool) $_POST['show_typing_indicator'];
             }
 
-            if (isset($_POST['conversation_persistence'])) {
+            if (!$form_complete && isset($_POST['conversation_persistence'])) {
                 $options['conversation_persistence'] = (bool) $_POST['conversation_persistence'];
             }
 
-            if (isset($_POST['emoji_reactions'])) {
+            if (!$form_complete && isset($_POST['emoji_reactions'])) {
                 $options['emoji_reactions'] = (bool) $_POST['emoji_reactions'];
             }
 
-            if (isset($_POST['show_online_status'])) {
+            if (!$form_complete && isset($_POST['show_online_status'])) {
                 $options['show_online_status'] = (bool) $_POST['show_online_status'];
             }
 
-            if (isset($_POST['response_suggestions'])) {
+            if (!$form_complete && isset($_POST['response_suggestions'])) {
                 $options['response_suggestions'] = (bool) $_POST['response_suggestions'];
             }
 
@@ -2129,11 +2473,138 @@ class ConvertyBot_Admin {
                 $options['engagement_level'] = max(1, min(7, intval($_POST['engagement_level'])));
             }
 
-            // Handle engagement_tracking checkbox (presence means true, absence means false)
-            $options['engagement_tracking'] = isset($_POST['engagement_tracking']) && $_POST['engagement_tracking'] === '1';
+            // v2.3.3 — enabled_strategies[]: the radio-style strategy picker
+            // submits this as an array (single element, but the form uses
+            // checkbox semantics so the field name has []). Without this
+            // block the AJAX save dropped the strategy choice silently and
+            // the page always reloaded showing the previously-saved value
+            // (default 'ghost'). Whitelist against the 7 known strategies,
+            // collapse to a single highest-priority slug, and reject
+            // anything not unlocked by the active plan when the snapshot
+            // is available.
+            if ($form_complete) {
+                $allowed_strategies = array('ghost', 'host', 'guide', 'advisor', 'hunter', 'closer', 'blitz');
+                $incoming = isset($_POST['enabled_strategies']) && is_array($_POST['enabled_strategies'])
+                    ? array_map('sanitize_text_field', wp_unslash($_POST['enabled_strategies']))
+                    : array();
+                $incoming = array_values(array_intersect($incoming, $allowed_strategies));
+                if (empty($incoming)) {
+                    $incoming = array('ghost'); // always-on fallback
+                }
 
-            // Handle show_cookie_consent option (checkbox - presence means true)
-            $options['show_cookie_consent'] = isset($_POST['show_cookie_consent']) && $_POST['show_cookie_consent'] === '1';
+                // Collapse to a single strategy (UI is radio behaviour, but a
+                // hand-crafted POST could send several — keep the highest one).
+                if (count($incoming) > 1) {
+                    $priority = array('blitz', 'closer', 'hunter', 'advisor', 'guide', 'host', 'ghost');
+                    foreach ($priority as $slug) {
+                        if (in_array($slug, $incoming, true)) { $incoming = array($slug); break; }
+                    }
+                }
+
+                // Plan-cap: respect the cached plan snapshot's plan tier and
+                // map it to the strategies that tier unlocks. The previous
+                // implementation read $snapshot['enabledStrategies'] (the
+                // merchant's currently-saved choice) and used it as the
+                // "plan allowed" gate — so any strategy other than the one
+                // already saved was silently reverted to 'ghost'. PlanState
+                // does not include an 'allowedStrategies' field, so we mirror
+                // the per-tier mapping locally (same table as in
+                // templates/admin/configuration.php).
+                $snapshot = get_transient('convertybot_plan_snapshot');
+                if (is_array($snapshot) && isset($snapshot['plan']) && is_string($snapshot['plan'])) {
+                    $plan_strategies_map = array(
+                        'free_trial' => array('ghost'),
+                        'starter'    => array('ghost', 'host'),
+                        'growth'     => array('ghost', 'host', 'guide', 'advisor', 'closer'),
+                        'pro'        => array('ghost', 'host', 'guide', 'advisor', 'hunter', 'closer', 'blitz'),
+                        'business'   => array('ghost', 'host', 'guide', 'advisor', 'hunter', 'closer', 'blitz'),
+                        'enterprise' => array('ghost', 'host', 'guide', 'advisor', 'hunter', 'closer', 'blitz'),
+                    );
+                    $plan_slug = $snapshot['plan'];
+                    if (isset($plan_strategies_map[$plan_slug])) {
+                        $plan_allowed = $plan_strategies_map[$plan_slug];
+                        if (!in_array($incoming[0], $plan_allowed, true)) {
+                            $incoming = array('ghost');
+                        }
+                    }
+                }
+
+                $options['enabled_strategies'] = $incoming;
+
+                // Mirror the legacy integer for any backend that still reads it.
+                $level_map = array('ghost' => 1, 'host' => 2, 'guide' => 3, 'advisor' => 4,
+                                   'hunter' => 5, 'closer' => 6, 'blitz' => 7);
+                $options['engagement_level'] = $level_map[$incoming[0]] ?? 4;
+            }
+
+            // engagement_tracking + show_cookie_consent (and the other 9
+            // booleans) are now handled by the unified `$form_complete` block
+            // above. When the marker is absent, fall back to single-field
+            // updates so callers like the engagement-tracking-checkbox-only
+            // partial-form path (`engagement_tracking_present`) still work.
+            if (!$form_complete && isset($_POST['engagement_tracking_present'])) {
+                $options['engagement_tracking'] = isset($_POST['engagement_tracking']) && $_POST['engagement_tracking'] === '1';
+            }
+            if (!$form_complete && !isset($options['engagement_tracking'])) {
+                $options['engagement_tracking'] = true;
+            }
+
+            // v2.3.3 — Custom-branding image URLs. Only persisted when the
+            // merchant's plan actually includes custom_branding (checked
+            // against the live snapshot). Unsetting is done by saving an
+            // empty string. esc_url_raw enforces a valid URL shape so a
+            // paste typo can't corrupt the widget.
+            $_snapshot_for_brand = get_transient('convertybot_plan_snapshot');
+            $_has_custom_branding = is_array($_snapshot_for_brand)
+                && !empty($_snapshot_for_brand['features']['custom_branding']);
+            if ($_has_custom_branding) {
+                if (isset($_POST['custom_avatar_url'])) {
+                    $url = esc_url_raw(wp_unslash($_POST['custom_avatar_url']));
+                    $options['custom_avatar_url'] = $url;
+                }
+                if (isset($_POST['custom_logo_url'])) {
+                    $url = esc_url_raw(wp_unslash($_POST['custom_logo_url']));
+                    $options['custom_logo_url'] = $url;
+                }
+            }
+
+            // v2.3.3 — Developer tab fields. Validate the public token
+            // shape (cbt_pk_ prefix + hex) so a copy-paste typo doesn't
+            // become a permanent broken value. Allowed origins is a
+            // comma-separated list of URLs — sanitize each.
+            $public_token_changed = false;
+            $clean_origins_arr = null;
+            if (isset($_POST['public_api_token'])) {
+                $token = sanitize_text_field(wp_unslash($_POST['public_api_token']));
+                if ($token === '' || preg_match('/^cbt_pk_[a-f0-9]{16,}$/', $token)) {
+                    $old = isset($options['public_api_token']) ? $options['public_api_token'] : '';
+                    $options['public_api_token'] = $token;
+                    $public_token_changed = ($old !== $token);
+                }
+                // Silently reject malformed tokens — keep the previous value.
+            }
+            if (isset($_POST['api_allowed_origins'])) {
+                $raw = sanitize_text_field(wp_unslash($_POST['api_allowed_origins']));
+                $parts = array_filter(array_map('trim', explode(',', $raw)));
+                $clean = array();
+                foreach ($parts as $p) {
+                    $u = esc_url_raw($p);
+                    if ($u) $clean[] = $u;
+                }
+                $options['api_allowed_origins'] = implode(', ', $clean);
+                $clean_origins_arr = $clean;
+            }
+
+            // v2.3.3 — push token + CORS list to the backend so /api/public/*
+            // can validate external requests against this shop. Best-effort:
+            // a backend hiccup must not fail the WP save. Triggered whenever
+            // either the token or the origins list is in the POST.
+            if ($public_token_changed || $clean_origins_arr !== null) {
+                $this->sync_public_api_token_to_backend(
+                    $options['public_api_token'] ?? '',
+                    $clean_origins_arr === null ? array() : $clean_origins_arr
+                );
+            }
 
             // Save options
             update_option('convertybot_options', $options);
@@ -2327,6 +2798,7 @@ class ConvertyBot_Admin {
         $subscription_status = 'trial';
         $subscription_tier = 'free';
         $trial_ends_at = '';
+        $current_period_end = '';
 
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
             // Fallback to cached data if API fails
@@ -2342,12 +2814,34 @@ class ConvertyBot_Admin {
                 $subscription_status = $shop_data['subscriptionStatus'] ?? 'trial';
                 $subscription_tier = $shop_data['subscriptionTier'] ?? 'free';
                 $trial_ends_at = $shop_data['trialEndsAt'] ?? '';
+                $current_period_end = $shop_data['currentPeriodEnd'] ?? '';
             } else {
                 // Fallback to cached data
                 $subscription_status = $options['subscription_status'] ?? 'trial';
                 $subscription_tier = $options['subscription_tier'] ?? 'free';
                 $trial_ends_at = $options['trial_ends_at'] ?? '';
             }
+        }
+
+        // v2.3.1 — normalize British spelling so the grace-period logic
+        // fires regardless of which enum variant the shop has at rest.
+        if ($subscription_status === 'cancelled') {
+            $subscription_status = 'canceled';
+        }
+
+        // v2.3.1 — detect "cancelled but grace period has already ended".
+        // This is the state the merchant pays attention to: the chatbot
+        // actually stops working. Before this, the notice claimed "you can
+        // still use the chatbot until the end of your billing period" even
+        // AFTER that date had passed — misleading.
+        $grace_period_ended = false;
+        if ($subscription_status === 'canceled' && !empty($current_period_end)) {
+            try {
+                $end_dt = new DateTime($current_period_end);
+                if ($end_dt <= new DateTime()) {
+                    $grace_period_ended = true;
+                }
+            } catch (Exception $e) { /* keep default false */ }
         }
 
         // Calculate days remaining for trial
@@ -2413,26 +2907,49 @@ class ConvertyBot_Admin {
             </div>
             <?php
         }
-        // Show cancelled subscription notice
-        elseif ($subscription_status === 'cancelled') {
-            ?>
-            <div class="notice notice-info convertybot-subscription-notice" style="border-left: 4px solid #2271b1; padding: 15px; background: #fff; margin: 20px 20px 20px 0;">
-                <div style="display: flex; align-items: center; gap: 15px;">
-                    <span class="dashicons dashicons-info" style="font-size: 32px; color: #2271b1;"></span>
-                    <div style="flex: 1;">
-                        <h3 style="margin: 0 0 8px 0; font-size: 16px; color: #2271b1;">
-                            <?php esc_html_e('Subscription Cancelled', 'convertybot'); ?>
-                        </h3>
-                        <p style="margin: 0 0 10px 0; font-size: 14px; color: #50575e;">
-                            <?php esc_html_e('Your subscription has been cancelled. You can still use the chatbot until the end of your billing period. Reactivate anytime to continue.', 'convertybot'); ?>
-                        </p>
-                        <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-subscription')); ?>" class="button button-primary" style="text-decoration: none;">
-                            <?php esc_html_e('Reactivate Subscription', 'convertybot'); ?>
-                        </a>
+        // Show cancelled subscription notice — split into two variants:
+        //   1. grace period active → informational blue banner
+        //   2. grace period ended  → urgent red banner ("service paused")
+        elseif ($subscription_status === 'canceled') {
+            if ($grace_period_ended) {
+                ?>
+                <div class="notice notice-error is-dismissible convertybot-subscription-notice" style="border-left: 4px solid #d63638; padding: 15px; background: #fff; margin: 20px 20px 20px 0;">
+                    <div style="display: flex; align-items: center; gap: 15px;">
+                        <span class="dashicons dashicons-warning" style="font-size: 32px; color: #d63638;"></span>
+                        <div style="flex: 1;">
+                            <h3 style="margin: 0 0 8px 0; font-size: 16px; color: #d63638;">
+                                <?php esc_html_e('Subscription Ended', 'convertybot'); ?>
+                            </h3>
+                            <p style="margin: 0 0 10px 0; font-size: 14px; color: #50575e;">
+                                <?php esc_html_e('Your billing period has ended. The chatbot and paid features (analytics export, integrations, proactive strategies) are paused until you reactivate the subscription.', 'convertybot'); ?>
+                            </p>
+                            <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-subscription')); ?>" class="button button-primary" style="background: #d63638; border-color: #d63638; text-decoration: none;">
+                                <?php esc_html_e('Reactivate Now', 'convertybot'); ?>
+                            </a>
+                        </div>
                     </div>
                 </div>
-            </div>
-            <?php
+                <?php
+            } else {
+                ?>
+                <div class="notice notice-info convertybot-subscription-notice" style="border-left: 4px solid #2271b1; padding: 15px; background: #fff; margin: 20px 20px 20px 0;">
+                    <div style="display: flex; align-items: center; gap: 15px;">
+                        <span class="dashicons dashicons-info" style="font-size: 32px; color: #2271b1;"></span>
+                        <div style="flex: 1;">
+                            <h3 style="margin: 0 0 8px 0; font-size: 16px; color: #2271b1;">
+                                <?php esc_html_e('Subscription Cancelled', 'convertybot'); ?>
+                            </h3>
+                            <p style="margin: 0 0 10px 0; font-size: 14px; color: #50575e;">
+                                <?php esc_html_e('Your subscription has been cancelled. You can still use the chatbot until the end of your billing period. Reactivate anytime to continue.', 'convertybot'); ?>
+                            </p>
+                            <a href="<?php echo esc_url(admin_url('admin.php?page=convertybot-subscription')); ?>" class="button button-primary" style="text-decoration: none;">
+                                <?php esc_html_e('Reactivate Subscription', 'convertybot'); ?>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <?php
+            }
         }
     }
 
@@ -2531,6 +3048,428 @@ class ConvertyBot_Admin {
         }
 
         wp_send_json_success($data);
+    }
+
+    /**
+     * V2: AJAX proxy → GET /api/merchant/plan
+     * Returns full plan shape: {plan, catalogue, packs}
+     */
+    public function ajax_get_plan() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $response = wp_remote_get($api_url . '/merchant/plan', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to fetch plan',
+                'status' => $code,
+            ));
+            return;
+        }
+
+        // v2.3.0 — refresh the frontend widget's snapshot so visitors see the
+        // latest subscription/quota state on the next pageview instead of
+        // waiting for the 60s TTL. Cheap: just drops a transient.
+        delete_transient('convertybot_plan_snapshot');
+
+        // v2.3.3 — also clear the hard-override "widget denied" flag. If
+        // the merchant just reactivated (this AJAX will have returned an
+        // active plan state), the widget should unblock immediately rather
+        // than wait for the 10-minute denied-TTL to expire. We could gate
+        // on the returned `isActive` but dropping it unconditionally is
+        // fine — a cancelled-plan load will simply re-set it on the next
+        // /chat 403 round-trip.
+        delete_transient('convertybot_widget_denied');
+
+        // v2.3.2 — normalize the response for admin-subscription.js. The raw
+        // backend shape has `catalogue` as an object keyed by PlanId, but the
+        // JS expects an array with per-tier {slug, name, monthly, yearly,
+        // features, proactiveStrategies, bullets}. Without this transform
+        // `data.catalogue.length === undefined` → the JS silently falls back
+        // to the static PHP `fallbackCatalogue` (which has no features) →
+        // feature-comparison matrix renders all "—" cells.
+        if (isset($data['catalogue']) && is_array($data['catalogue'])) {
+            $data['catalogue'] = $this->normalize_catalogue_for_ui($data['catalogue']);
+        }
+
+        wp_send_json_success($data);
+    }
+
+    /**
+     * v2.3.2 — Transform the raw PLAN_CONFIG object (keyed by PlanId) into
+     * the array shape admin-subscription.js's grid + matrix renderers expect.
+     *
+     * Each tier gets:
+     *   - slug, name, monthly, yearly, annualDiscountPct
+     *   - features: { smart_coupons, analytics, ab_testing, custom_branding,
+     *       export, api_access, multi_site, white_label,
+     *       convertybot_branding_removal } with boolean values
+     *   - proactiveStrategies: string[]
+     *   - limits: { conversationsPerMonth, visitorsPerMonth }
+     *
+     * The backend's `customBranding` is tri-state (false / 'colors_avatar' /
+     * 'full' / 'white_label'), and `smartCoupons` / `analytics` are similarly
+     * tiered. For the feature-matrix we just want a yes/no column, so any
+     * truthy string counts as enabled. Adjust here if the matrix ever grows
+     * tier-level detail columns.
+     */
+    private function normalize_catalogue_for_ui($catalogue_obj) {
+        $order = array('free_trial', 'starter', 'growth', 'pro', 'business', 'enterprise');
+        $out = array();
+        foreach ($order as $slug) {
+            if (!isset($catalogue_obj[$slug]) || !is_array($catalogue_obj[$slug])) continue;
+            $p = $catalogue_obj[$slug];
+
+            $features = array(
+                'smart_coupons'                => !empty($p['smartCoupons']),
+                'analytics'                    => !empty($p['analytics']),
+                'ab_testing'                   => !empty($p['abTesting']),
+                'custom_branding'              => !empty($p['customBranding']),
+                'export'                       => !empty($p['exportAllowed']),
+                'api_access'                   => !empty($p['apiAccess']),
+                'multi_site'                   => !empty($p['multiSite']),
+                'white_label'                  => !empty($p['whiteLabel']),
+                // "Remove Powered by" is ON when convertybotBranding is false.
+                'convertybot_branding_removal' => empty($p['convertybotBranding']),
+            );
+
+            $out[] = array(
+                'slug'                => $slug,
+                'name'                => $p['displayName'] ?? ucfirst(str_replace('_', ' ', $slug)),
+                'monthly'             => isset($p['priceMonthly']) ? $p['priceMonthly'] : null,
+                'yearly'               => isset($p['priceAnnual']) ? $p['priceAnnual'] : null,
+                'annualDiscountPct'    => isset($p['annualDiscountPct']) ? $p['annualDiscountPct'] : 0,
+                'features'             => $features,
+                'proactiveStrategies'  => isset($p['proactiveStrategies']) ? array_values($p['proactiveStrategies']) : array(),
+                'integrations'         => isset($p['integrations']) ? array_values($p['integrations']) : array(),
+                'limits'               => array(
+                    'conversationsPerMonth' => array_key_exists('conversationsLimit', $p) ? $p['conversationsLimit'] : null,
+                    'visitorsPerMonth'      => array_key_exists('visitorsLimit',     $p) ? $p['visitorsLimit']     : null,
+                ),
+                'supportLevel'         => $p['supportLevel'] ?? '',
+                'custom'               => ($slug === 'enterprise'),
+                'highlight'            => ($slug === 'growth'),
+            );
+        }
+        return $out;
+    }
+
+    /**
+     * V2: AJAX proxy → GET /api/merchant/usage
+     */
+    public function ajax_get_usage() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $response = wp_remote_get($api_url . '/merchant/usage', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to fetch usage',
+                'status' => $code,
+            ));
+            return;
+        }
+
+        wp_send_json_success($data);
+    }
+
+    /**
+     * V2: AJAX proxy → POST /api/merchant/checkout
+     * Accepts either {plan, interval} for plans OR {pack} for packs.
+     * Backend returns {url} for Stripe Checkout.
+     */
+    public function ajax_merchant_checkout() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $plan = isset($_POST['plan']) ? sanitize_text_field(wp_unslash($_POST['plan'])) : '';
+        $interval = isset($_POST['interval']) ? sanitize_text_field(wp_unslash($_POST['interval'])) : 'monthly';
+        $pack = isset($_POST['pack']) ? sanitize_text_field(wp_unslash($_POST['pack'])) : '';
+
+        if (empty($plan) && empty($pack)) {
+            wp_send_json_error(array('error' => 'Either plan or pack is required'));
+            return;
+        }
+
+        // Build redirect URLs pointing back to the subscription admin page
+        $return_base = admin_url('admin.php?page=convertybot-subscription');
+        $success_url = isset($_POST['successUrl'])
+            ? esc_url_raw(wp_unslash($_POST['successUrl']))
+            : add_query_arg('success', 'true', $return_base);
+        $cancel_url = isset($_POST['cancelUrl'])
+            ? esc_url_raw(wp_unslash($_POST['cancelUrl']))
+            : add_query_arg('cancelled', 'true', $return_base);
+
+        $body = array(
+            'successUrl' => $success_url,
+            'cancelUrl' => $cancel_url,
+        );
+
+        if (!empty($pack)) {
+            $body['pack'] = $pack;
+        } else {
+            $body['plan'] = $plan;
+            $body['interval'] = in_array($interval, array('monthly', 'yearly', 'annual'), true) ? $interval : 'monthly';
+        }
+
+        $response = wp_remote_post($api_url . '/merchant/checkout', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+            'body' => wp_json_encode($body),
+            'timeout' => 30,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+
+        if ($code !== 200 || empty($data['url'])) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to create checkout',
+                'status' => $code,
+            ));
+            return;
+        }
+
+        wp_send_json_success(array('url' => $data['url']));
+    }
+
+    /**
+     * V2: AJAX proxy → POST /api/merchant/portal
+     */
+    public function ajax_merchant_portal() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $return_url = isset($_POST['returnUrl'])
+            ? esc_url_raw(wp_unslash($_POST['returnUrl']))
+            : admin_url('admin.php?page=convertybot-subscription');
+
+        $response = wp_remote_post($api_url . '/merchant/portal', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $api_key,
+            ),
+            'body' => wp_json_encode(array('returnUrl' => $return_url)),
+            'timeout' => 30,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+
+        if ($code !== 200 || empty($data['url'])) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to open portal',
+                'status' => $code,
+            ));
+            return;
+        }
+
+        wp_send_json_success(array('url' => $data['url']));
+    }
+
+    /**
+     * AJAX — slim plan-features fetch for configuration.php client-side gating.
+     *
+     * Returns `{ ok: true, plan: string, features: { smart_coupons, analytics,
+     * ab_testing, custom_branding, export, api_access, multi_site, white_label,
+     * convertybot_branding_removal } }`. The configuration page falls back to
+     * the server-seeded `convertybot_options.subscription_tier` if this AJAX
+     * call fails — this is the live-source-of-truth path.
+     */
+    public function ajax_get_plan_features() {
+        check_ajax_referer('convertybot_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $response = wp_remote_get($api_url . '/merchant/plan', array(
+            'headers' => array('X-API-Key' => $api_key),
+            'timeout' => 10,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            wp_send_json_error(array('error' => 'plan_fetch_failed'));
+            return;
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if (empty($data['plan'])) {
+            wp_send_json_error(array('error' => 'malformed_plan_payload'));
+            return;
+        }
+        // v2.3.1 — also refresh the cached snapshot so other surfaces
+        // (export gate, widget-hide) see the freshly fetched state without
+        // waiting for their own 5-min TTL.
+        if (is_array($data['plan'])) {
+            set_transient('convertybot_plan_snapshot', $data['plan'], 5 * MINUTE_IN_SECONDS);
+        }
+
+        // Derive allowed strategies from the plan catalogue the backend
+        // returns under `catalogue` — this matches PLAN_CONFIG exactly, so
+        // the config page never disagrees with what the server will enforce.
+        // The backend field name is `proactiveStrategies` (see PlanDefinition
+        // in api/src/config/plans.ts).
+        $plan_slug = $data['plan']['plan'] ?? 'free_trial';
+        $allowed_strategies = array();
+        if (isset($data['catalogue'][$plan_slug]['proactiveStrategies']) && is_array($data['catalogue'][$plan_slug]['proactiveStrategies'])) {
+            $allowed_strategies = $data['catalogue'][$plan_slug]['proactiveStrategies'];
+        }
+
+        // v2.3.2 — PlanState.features is `Record<FeatureName, boolean>` (an
+        // OBJECT). admin-configuration.js's applyPlanFeatures expects an
+        // ARRAY of enabled-feature names (calls `features.indexOf(requires)`)
+        // and bails early if the payload isn't an array. That silent bail
+        // was why strategy cards stayed locked on Business, plan-gated
+        // fields stayed disabled, etc. Convert here so every consumer sees
+        // the shape its author expected.
+        $features_obj = is_array($data['plan']['features'] ?? null) ? $data['plan']['features'] : array();
+        $features_arr = array();
+        foreach ($features_obj as $name => $enabled) {
+            if ($enabled) $features_arr[] = $name;
+        }
+
+        wp_send_json_success(array(
+            'plan'              => $plan_slug,
+            'planDisplayName'   => $data['plan']['planDisplayName'] ?? '',
+            'status'            => $data['plan']['status'] ?? '',
+            'isActive'          => isset($data['plan']['isActive']) ? (bool) $data['plan']['isActive'] : true,
+            'features'          => $features_arr,
+            'allowedStrategies' => $allowed_strategies,
+            'enabledStrategies' => $data['plan']['enabledStrategies'] ?? array(),
+        ));
+    }
+
+    /**
+     * AJAX — persist the merchant's enabled-strategies allowlist.
+     * Plan-cap is enforced server-side by /api/merchant/strategies.
+     */
+    public function ajax_save_strategies() {
+        check_ajax_referer('convertybot_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return;
+        }
+
+        $strategies = isset($_POST['strategies']) && is_array($_POST['strategies'])
+            ? array_map('sanitize_text_field', wp_unslash($_POST['strategies']))
+            : array();
+
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+
+        $response = wp_remote_post($api_url . '/merchant/strategies', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key'    => $api_key,
+            ),
+            'body'    => wp_json_encode(array('strategies' => $strategies)),
+            'timeout' => 15,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200 || empty($data['ok'])) {
+            wp_send_json_error(array(
+                'error'  => isset($data['error']) ? $data['error'] : 'save_failed',
+                'status' => $code,
+            ));
+            return;
+        }
+        wp_send_json_success(array(
+            'strategies'              => $data['strategies'] ?? array(),
+            'rejectedUpgradeRequired' => $data['rejectedUpgradeRequired'] ?? array(),
+        ));
     }
 
     /**
@@ -2802,5 +3741,350 @@ class ConvertyBot_Admin {
             'displayName' => $user->display_name,
             'registered' => $user->user_registered
         ));
+    }
+
+    // -----------------------------------------------------------------
+    // Integrations (Klaviyo / Mailchimp / etc.) — added in 2.2.0
+    // -----------------------------------------------------------------
+
+    /**
+     * Shared helper — returns [api_url, api_key] or sends a JSON error and
+     * returns null. Every integration AJAX handler funnels through this.
+     */
+    private function integrations_get_api_context() {
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('error' => 'Permission denied'), 403);
+            return null;
+        }
+        $plugin = convertybot();
+        $api_url = $plugin->get_api_url();
+        $options = get_option('convertybot_options');
+        $api_key = $plugin->decrypt_api_key($options['api_key'] ?? '');
+        if (empty($api_key)) {
+            wp_send_json_error(array('error' => 'Plugin not connected to backend (missing API key).'));
+            return null;
+        }
+        return array('url' => $api_url, 'key' => $api_key);
+    }
+
+    /**
+     * GET /api/merchant/integrations — list all providers + their connect status.
+     */
+    public function ajax_integrations_list() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $response = wp_remote_get($ctx['url'] . '/merchant/integrations', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $ctx['key'],
+            ),
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to fetch integrations',
+                'status' => $code,
+            ));
+            return;
+        }
+        wp_send_json_success($data);
+    }
+
+    /**
+     * POST /api/merchant/integrations/:provider/connect.
+     *
+     * v2.3.3 — accepts two credential shapes depending on provider kind:
+     *   - API-key providers (klaviyo, mailchimp):  POSTed body carries `apiKey`
+     *   - Webhook-flavoured providers (custom_webhook, zapier, n8n, make,
+     *     slack, webhook): POSTed body carries `url` + optional `secret`
+     *
+     * Previously the handler unconditionally required `apiKey` and rejected
+     * webhook connects with "Missing provider or apiKey" — the exact error
+     * the merchant saw when pasting a custom webhook URL.
+     */
+    public function ajax_integration_connect() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $provider = isset($_POST['provider']) ? sanitize_text_field(wp_unslash($_POST['provider'])) : '';
+        if (empty($provider)) {
+            wp_send_json_error(array('error' => 'Missing provider'));
+            return;
+        }
+
+        $allowed = array('klaviyo', 'mailchimp', 'zapier', 'slack', 'webhook',
+                         'custom_webhook', 'n8n', 'make', 'meta_ads', 'google_analytics');
+        if (!in_array($provider, $allowed, true)) {
+            wp_send_json_error(array('error' => 'Unknown provider'));
+            return;
+        }
+
+        // Build the credentials payload per provider kind.
+        $webhook_flavors = array('custom_webhook', 'zapier', 'n8n', 'make', 'slack', 'webhook');
+        $credentials = array();
+
+        if (in_array($provider, $webhook_flavors, true)) {
+            $url = isset($_POST['url']) ? esc_url_raw(wp_unslash($_POST['url'])) : '';
+            if (empty($url)) {
+                wp_send_json_error(array(
+                    'error' => 'missing_url',
+                    'message' => __('Endpoint URL is required for webhook providers.', 'convertybot'),
+                ));
+                return;
+            }
+            $credentials['url'] = $url;
+            if (!empty($_POST['secret'])) {
+                $credentials['secret'] = sanitize_text_field(wp_unslash($_POST['secret']));
+            }
+        } else {
+            // API-key providers (klaviyo, mailchimp, meta_ads, google_analytics).
+            $api_key = isset($_POST['apiKey']) ? sanitize_text_field(wp_unslash($_POST['apiKey'])) : '';
+            if (empty($api_key)) {
+                wp_send_json_error(array(
+                    'error' => 'missing_api_key',
+                    'message' => __('API key is required for this provider.', 'convertybot'),
+                ));
+                return;
+            }
+            $credentials['apiKey'] = $api_key;
+        }
+
+        $response = wp_remote_post($ctx['url'] . '/merchant/integrations/' . $provider . '/connect', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $ctx['key'],
+            ),
+            'body' => wp_json_encode(array('credentials' => $credentials)),
+            'timeout' => 25,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Connection failed',
+                'status' => $code,
+                'data' => $data,
+            ));
+            return;
+        }
+        wp_send_json_success($data);
+    }
+
+    /**
+     * POST /api/merchant/integrations/:provider/disconnect.
+     */
+    public function ajax_integration_disconnect() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $provider = isset($_POST['provider']) ? sanitize_text_field(wp_unslash($_POST['provider'])) : '';
+        if (empty($provider)) {
+            wp_send_json_error(array('error' => 'Missing provider'));
+            return;
+        }
+
+        $response = wp_remote_post($ctx['url'] . '/merchant/integrations/' . $provider . '/disconnect', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $ctx['key'],
+            ),
+            'body' => '{}',
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        wp_send_json_success($data ?: array('ok' => true, 'provider' => $provider));
+    }
+
+    /**
+     * GET /api/merchant/integrations/mailchimp/audiences — list-picker source.
+     */
+    public function ajax_integration_audiences() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $response = wp_remote_get($ctx['url'] . '/merchant/integrations/mailchimp/audiences', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $ctx['key'],
+            ),
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200) {
+            wp_send_json_error(array(
+                'error' => isset($data['error']) ? $data['error'] : 'Failed to load audiences',
+                'status' => $code,
+            ));
+            return;
+        }
+        wp_send_json_success($data);
+    }
+
+    /**
+     * POST /api/merchant/integrations/mailchimp/configure — persist chosen list.
+     */
+    public function ajax_integration_configure() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $provider = isset($_POST['provider']) ? sanitize_text_field(wp_unslash($_POST['provider'])) : 'mailchimp';
+        $listId   = isset($_POST['listId'])   ? sanitize_text_field(wp_unslash($_POST['listId']))   : '';
+        if (empty($listId)) {
+            wp_send_json_error(array('error' => 'Missing listId'));
+            return;
+        }
+
+        $response = wp_remote_post($ctx['url'] . '/merchant/integrations/' . $provider . '/configure', array(
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-API-Key' => $ctx['key'],
+            ),
+            'body' => wp_json_encode(array('listId' => $listId)),
+            'timeout' => 20,
+            'sslverify' => false,
+        ));
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        wp_send_json_success($data ?: array('ok' => true));
+    }
+
+    /**
+     * AJAX — recent dispatch history for the activity-log table.
+     * GET-style: supports `provider` filter + `limit` (default 25, max 100).
+     */
+    public function ajax_integration_activity() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $provider = isset($_POST['provider']) ? sanitize_text_field(wp_unslash($_POST['provider'])) : '';
+        $limit    = isset($_POST['limit']) ? min(100, max(1, intval($_POST['limit']))) : 25;
+        $qs = http_build_query(array_filter(array(
+            'provider' => $provider ?: null,
+            'limit'    => $limit,
+        )));
+
+        $response = wp_remote_get($ctx['url'] . '/merchant/integrations/activity?' . $qs, array(
+            'headers' => array('X-API-Key' => $ctx['key']),
+            'timeout' => 15,
+            'sslverify' => false,
+        ));
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        wp_send_json_success($data ?: array('entries' => array()));
+    }
+
+    /**
+     * AJAX — sample event payloads catalogue. Cached client-side; used by the
+     * "What gets sent?" preview drawer in the integrations admin page.
+     */
+    public function ajax_integration_samples() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $response = wp_remote_get($ctx['url'] . '/merchant/integrations/sample-payloads', array(
+            'headers' => array('X-API-Key' => $ctx['key']),
+            'timeout' => 10,
+            'sslverify' => false,
+        ));
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        // v2.3.1 — the API returns `{ ok, events, payloads }` where `payloads`
+        // is keyed by event name with { description, sentTo, payload }. The
+        // admin JS expects that object under `samples` — unwrap here so the
+        // "What gets sent?" drawer actually populates. Previously we forwarded
+        // the full envelope and the JS's `Object.keys` saw `ok|events|payloads`
+        // (no .payload field on any) → silent "No samples available".
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        $samples = (is_array($data) && isset($data['payloads']) && is_array($data['payloads']))
+            ? $data['payloads']
+            : array();
+        wp_send_json_success(array('samples' => $samples));
+    }
+
+    /**
+     * AJAX — fire a synthetic test event to a connected provider so the
+     * merchant gets immediate feedback. Returns full DispatchResult with
+     * statusCode + durationMs + responseSnippet.
+     */
+    public function ajax_integration_test() {
+        check_ajax_referer('convertybot_subscription_nonce', 'nonce');
+        $ctx = $this->integrations_get_api_context();
+        if (!$ctx) return;
+
+        $provider = isset($_POST['provider']) ? sanitize_text_field(wp_unslash($_POST['provider'])) : '';
+        $event    = isset($_POST['event'])    ? sanitize_text_field(wp_unslash($_POST['event']))    : 'chat.session_ended';
+        if (empty($provider)) {
+            wp_send_json_error(array('error' => 'Missing provider'));
+            return;
+        }
+
+        $response = wp_remote_post(
+            $ctx['url'] . '/merchant/integrations/' . rawurlencode($provider) . '/test?event=' . rawurlencode($event),
+            array(
+                'headers' => array('X-API-Key' => $ctx['key']),
+                'body'    => '',
+                'timeout' => 20,
+                'sslverify' => false,
+            )
+        );
+        if (is_wp_error($response)) {
+            wp_send_json_error(array('error' => $response->get_error_message()));
+            return;
+        }
+        $code = wp_remote_retrieve_response_code($response);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code >= 400) {
+            wp_send_json_error(array(
+                'error'  => isset($data['error']) ? $data['error'] : 'test_failed',
+                'detail' => $data,
+                'status' => $code,
+            ));
+            return;
+        }
+        wp_send_json_success($data ?: array('ok' => true));
     }
 }

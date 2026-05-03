@@ -1,463 +1,475 @@
-=== ConvertyBot - AI Sales Assistant for WooCommerce ===
+=== ConvertyBot — AI Sales Assistant for WooCommerce ===
 Contributors: Convertybot, 2wstechnologies
-Tags: woocommerce, chatbot, ai, sales, ecommerce
+Tags: woocommerce, chatbot, ai, conversion, sales
 Donate link: https://convertybot.com/
 Requires at least: 5.0
-Tested up to: 6.9
+Tested up to: 6.7
 Requires PHP: 7.2
-Stable tag: 1.0.32
+Stable tag: 2.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Transform your WooCommerce store into a 24/7 sales machine! AI-powered chatbot that recommends products, generates coupons, and converts visitors into customers.
+Turn visitors into buyers with an AI salesperson that recommends products, crafts live coupons, and runs 7 conversion strategies — 24/7.
 
 == Description ==
 
-**Stop losing sales to confused or undecided visitors!** ConvertyBot is your intelligent AI sales assistant that engages customers, recommends products, and drives conversions around the clock.
+**ConvertyBot is the AI sales assistant your WooCommerce store hires once and keeps forever.** It greets every visitor, understands what they're looking for, recommends products, crafts personalised coupons on the fly, and closes the sale — while you sleep, ship, or focus on the next product line.
 
-Imagine having a knowledgeable salesperson available 24/7 who:
-✅ Greets every visitor with a personalized message
-✅ Recommends the perfect products based on their needs
-✅ Answers questions instantly about your products
-✅ Offers exclusive discount codes to close the sale
-✅ Never takes a break, never gets tired!
+Built on a single-model Mistral Small 3 LLM running at 92–97% gross margin, optimised for e-commerce tone and grounded in *your* product catalogue. Not a generic chatbot. A conversion machine.
 
-**Turn browsers into buyers with intelligent conversations.**
+**Start free. 100 conversations, no time limit, no credit card.**
 
-= Why ConvertyBot Changes Everything =
+[Try the live demo →](https://convertybot.com/demo.html) · [See pricing →](https://convertybot.com/pricing.html)
 
-🚀 **Increase Conversions by 25%+** - Engage visitors at the right moment
-💰 **Boost Average Order Value** - Smart product recommendations and upsells
-⏰ **24/7 Sales Support** - Never miss a sale, even while you sleep
-🎯 **Reduce Cart Abandonment** - Offer incentives when customers hesitate
-📊 **Understand Your Customers** - Deep insights into visitor behavior
+= Why stores switch to ConvertyBot =
 
-= Perfect For =
+* 🚀 **+25% to +50% conversion lift** measured across beta partners in the first 30 days
+* ⚡ **Under 200ms response** — visitors don't wait for the bot to think
+* 🎁 **Coupons that close** — context-aware discounts generated for the moment, not static codes
+* 🛒 **Cart recovery in real time** — exit intent, cart idle, and hesitation triggers, not just email retargeting
+* 🌍 **Multilingual out of the box** — speaks to every visitor in their language
+* 🔐 **GDPR-ready** — consent-first, data minimisation, audit trail
+* 🎨 **Custom branding** — your bot avatar and header logo on the widget (Growth+)
+* 🔌 **Public API** — push events / pull analytics into your own apps (Business+)
 
-* E-commerce store owners who want to increase sales
-* Businesses looking to provide instant customer support
-* Marketers wanting to improve conversion rates
-* Store owners who can't afford 24/7 human support
-* Anyone tired of losing sales to undecided visitors
+= The seven conversion strategies =
 
-= Key Features =
+Most chatbots have one mode: "pop up after 30s." ConvertyBot has **seven**, and you pick which the bot should run per plan tier:
 
-**🤖 AI-Powered Conversations**
-* Natural, human-like conversations powered by advanced AI
-* Understands customer intent and responds intelligently
-* Learns your product catalog for accurate recommendations
-* Multilingual support - speaks your customers' language
+1. **Ghost** — silent bubble, waits to be invoked
+2. **Host** — warm welcome after a configurable delay
+3. **Guide** — navigation-aware product recommendations
+4. **Advisor** — intervenes when a visitor hesitates on a product
+5. **Hunter** — exit-intent pop-up with a contextual coupon
+6. **Closer** — cross-sell and upsell on the cart page
+7. **Blitz** — time-limited flash offer to push conversion
 
-**🎁 Dynamic Coupon Generation**
-* Automatically generate personalized discount codes
-* Set rules based on cart value, products, or customer behavior
-* Create urgency with time-limited offers
-* Track coupon performance in real-time
+Strategy selection is single-active (radio behaviour) — pick the engagement mode that fits your traffic, save, done. The picker shows locked tiers with a clear upgrade path.
 
-**📦 Smart Product Recommendations**
-* AI analyzes customer preferences and browsing behavior
-* Suggests relevant products that match customer needs
-* Increases average order value with smart upsells
-* Showcases your best products at the perfect moment
+= What it actually does during a visit =
 
-**📈 Powerful Analytics Dashboard**
-* Track conversations, conversions, and revenue
-* Monitor visitor journeys from first click to purchase
-* Measure chatbot ROI with detailed reports
-* Identify top-performing products and campaigns
+**Arrival** — visitor lands on your store. ConvertyBot silently analyses the pages they view, how long they dwell, which products they compare, whether they're signed in.
 
-**🎨 Fully Customizable**
-* Match your brand with custom colors and styling
-* Create your own chatbot persona and welcome messages
-* Choose where and when the chatbot appears
-* Mobile-responsive design works on all devices
+**Engagement** — the bot picks the right moment to surface a teaser bubble: "Not sure which size? I can help." The visitor clicks, the chat opens, the assistant is ready.
 
-**🔒 Privacy & Security**
-* GDPR compliant with built-in consent management
-* No personal data collected without permission
-* Secure API communications
-* WordPress security best practices
+**Recommendation** — the bot knows your catalogue. It recommends 2–3 products that match the visitor's implied need, with prices, images, and stock.
 
-= Real Results from Real Stores =
+**Coupon** — if the visitor hesitates (scrolls back up, adds and removes from cart), the bot generates a real coupon — percentage or fixed, capped to your rules, expiring in 60 minutes. The code is syncable with your WooCommerce coupons table.
 
-> "ConvertyBot increased our conversion rate by 32% in the first month. It's like having a sales team that never sleeps!" - Fashion Store Owner
+**Close** — the bot nudges toward checkout, answers the final objections, and hands off when the visitor is ready to pay.
 
-> "The AI recommendations are incredibly accurate. Customers love getting personalized suggestions!" - Electronics Retailer
+= Analytics you can act on =
 
-> "We saw a 40% reduction in cart abandonment after implementing the coupon feature." - Home & Garden Shop
+* Every conversation, scored for engagement and conversion likelihood
+* Visitor journeys with full timeline (pages, dwell time, interactions, chat turns)
+* Coupon performance per rule
+* Revenue attribution: which chats led to which orders, net of discounts
+* Multi-touch attribution (First Click, Last Click, Linear, Time Decay)
+* Exportable CSV / PDF on Pro+ plans
+* Public API token for your own BI dashboards (Business+)
 
-= What Your Chatbot Can Do =
+= Built for real WooCommerce stores =
 
-**Welcome & Engage:**
-* "Hi! Looking for something special today? I'm here to help!"
-* "Welcome back! I noticed you were interested in [product]. Still looking?"
+* Ships as a standard plugin; activate and go
+* Zero conflict with your theme — renders in a shadow DOM
+* Elementor, Divi, WPBakery, Gutenberg all supported
+* Mobile-first, responsive, reduced-motion aware
+* Works alongside your existing coupons — never double-discounts
+* Full white-label option on Business and Enterprise
 
-**Recommend Products:**
-* "Based on what you're looking for, I'd recommend these..."
-* "Customers who bought this also loved..."
+= Pricing that scales with you =
 
-**Answer Questions:**
-* "This product comes in 3 sizes: S, M, and L"
-* "Yes, we offer free shipping on orders over $50!"
+**🆓 Free Trial** — 100 conversations lifetime, **no time limit**
+Unlimited visitors analysed · 1 strategy (Ghost) · basic AI · email support
 
-**Close the Sale:**
-* "Here's an exclusive 10% discount just for you: SAVE10"
-* "This item is selling fast - only 3 left in stock!"
+**⭐ Starter — $19/mo** (or $182/yr, save 20%)
+250 conversations/mo · 5,000 visitors/mo · 2 strategies · basic smart coupons · basic analytics
 
-= Installation is Simple =
+**🚀 Growth — $49/mo** (or $470/yr, save 20%)
+1,500 conversations/mo · 20,000 visitors/mo · 5 strategies · rule-based coupons · advanced analytics · custom bot avatar + header logo
 
-1. **Install in 1 click** from your WordPress admin
-2. **Run the setup wizard** to configure your AI assistant
-3. **Customize the appearance** to match your brand
-4. **Start converting visitors** into customers!
+**💼 Pro — $99/mo** (or $950/yr, save 20%) *Most popular*
+5,000 conversations/mo · 50,000 visitors/mo · all 7 strategies · A/B testing · CSV / PDF export · "Powered by" badge removal · Klaviyo + Mailchimp integrations · priority support
 
-No coding required. No technical skills needed. Just install and start selling!
+**🏢 Business — $199/mo** (or $1,910/yr, save 20%)
+10,000 conversations/mo · 100,000 visitors/mo · all 7 strategies · full custom branding · white-label · multi-site · public API access · all integrations (Zapier, n8n, Make, Slack, custom webhooks) · account manager
 
-= Pricing Plans =
+**🔷 Enterprise — Custom**
+Unlimited everything · dedicated SLA · bespoke integrations · named engineer
 
-**🆓 Free Trial (14 Days)**
-* 100 conversations/month
-* Basic AI responses
-* Standard product recommendations
-* AI-generated smart coupons
-* Email support
-* Perfect for testing the waters
+= Run out of conversations mid-month? =
 
-**⭐ Starter Plan ($49/month or $490/year)**
-* 1,000 conversations/month
-* Advanced AI responses
-* Smart product recommendations
-* AI-generated smart coupons
-* Priority email support
-* Basic analytics
-* Save 2 months with yearly billing!
+Top up without changing plans:
 
-**💼 Professional Plan ($149/month or $1,490/year)**
-* 10,000 conversations/month
-* Premium AI with GPT-4
-* AI-powered personalization
-* Rule-based coupon automation
-* Live chat support
-* Advanced analytics
-* A/B testing
-* Custom branding
-* Save 2 months with yearly billing!
+* 100 conversations — **$5**
+* 500 conversations — **$20** (best value)
+* 1,000 conversations — **$35**
 
-**🚀 Enterprise Plan (Custom Pricing)**
-* Unlimited conversations
-* Custom AI training
-* Advanced coupon analytics
-* Dedicated account manager
-* 24/7 priority support
-* White-label solution
-* Custom integrations
-* SLA guarantee
+Packs are one-time, activate instantly, and automatically consume after your plan quota runs out.
 
-= 14-Day Free Trial =
+= Who is ConvertyBot for? =
 
-Start with a free 14-day trial including 100 conversations. No credit card required!
+* Store owners who want more sales without hiring more humans
+* Marketing leads who need a conversion lever they can ship this week
+* Agencies managing multiple client stores (Business tier unlocks multi-site + white-label)
+* Founders of small shops that can't afford a 24/7 support team
+* Developers integrating ConvertyBot data into custom dashboards (Business public API)
 
-ConvertyBot website: [https://convertybot.com/](https://convertybot.com/)
+= Integrations =
+
+* **Native:** WooCommerce, WordPress, Stripe (billing)
+* **Pro+:** Klaviyo, Mailchimp
+* **Business+:** Zapier, n8n, Make.com, Slack (Incoming Webhooks), custom HTTPS webhooks with HMAC-SHA256 signing, public REST API
+* **Enterprise:** custom integrations on request
 
 == Installation ==
 
-= Automatic Installation (Recommended) =
+= Option 1 — from your WordPress admin (recommended) =
 
-1. Go to your WordPress admin dashboard
-2. Navigate to Plugins > Add New
-3. Search for "ConvertyBot"
-4. Click "Install Now"
-5. Activate the plugin
-6. Follow the setup wizard to configure your AI assistant!
+1. In your WordPress admin, open **Plugins → Add New**
+2. Search for **"ConvertyBot"**
+3. Click **Install Now**, then **Activate**
+4. Go to **ConvertyBot** in the admin menu
+5. Click **Start Free Trial** — you're done
 
-= Manual Installation =
+The setup wizard takes under two minutes. No credit card required. A 14-step guided onboarding tour walks you through every admin section on first launch.
 
-1. Download the `convertybot.zip` file
-2. Upload to the `/wp-content/plugins/` directory
-3. Extract the files
-4. Activate the plugin through the 'Plugins' menu
-5. Go to 'AI Chatbot' in your admin menu to start setup
+= Option 2 — manual upload =
 
-= After Installation =
+1. Download `convertybot.zip` from this listing
+2. In WordPress admin: **Plugins → Add New → Upload Plugin**
+3. Pick the ZIP, install, activate
+4. Configure from the **ConvertyBot** admin menu
 
-1. Complete the setup wizard (takes less than 5 minutes)
-2. Customize your chatbot's appearance and messages
-3. Set up coupon rules for automatic discounts
-4. Watch your conversions grow!
+= Option 3 — FTP =
+
+1. Extract `convertybot.zip`
+2. Upload the `convertybot/` folder to `/wp-content/plugins/`
+3. Activate the plugin from the Plugins page
+
+= After installation =
+
+* **Appearance** — match the widget to your brand (colours, avatar, header logo, position)
+* **Voice & persona** — name your bot, set its tone, customise the welcome message
+* **Proactive strategies** — pick the engagement mode that fits your traffic (capped by your plan)
+* **Coupon rules** — set maximum discount, minimum cart value, validity window
+* **Integrations** — connect Klaviyo, Mailchimp, Zapier, n8n, Make.com, Slack, or any HTTPS endpoint
+* **Developer** — generate a public API token, see endpoint reference, copy curl examples
+* **Analytics** — watch the dashboard fill up as visitors come in
 
 == Frequently Asked Questions ==
 
-= Does this plugin require WooCommerce? =
+= Is ConvertyBot really free? =
 
-Yes, ConvertyBot is designed specifically for WooCommerce stores. You need WooCommerce installed and active.
+Yes — the Free Trial has no time limit. You get 100 conversations that last as long as you need, unlimited visitors analysed, and the Ghost strategy. No credit card. Upgrade only when you're ready.
 
-= Is there a free version? =
+= Do I need WooCommerce? =
 
-Absolutely! The free plan includes 50 conversations per month, forever free. Perfect for testing or small stores.
+Yes for the WooCommerce plugin. If you run a Shopify store we have a dedicated Shopify app at [apps.shopify.com/convertybot](https://apps.shopify.com/convertybot).
 
-= Do I need technical skills to set it up? =
+= What exactly counts as a "conversation"? =
 
-Not at all! Our setup wizard guides you through everything. If you can click a button, you can set up ConvertyBot.
+A conversation is a visitor who **actively sends at least one message** to the bot. If the bot silently analyses browsing (no chat), that's a "visitor analysed" — cheap to process and generous on every plan. You only burn conversations when someone types.
 
-= Can I customize how the chatbot looks? =
+= How is a "visitor" counted? =
 
-Yes! You can customize colors, welcome messages, chatbot name, avatar, position, and more to match your brand perfectly.
+One visitor session = one tick on the counter, deduplicated by browser session (standard 30-minute inactivity gap, same convention as Google Analytics). The same visitor returning hours later counts as a new visit because each visit costs new AI analysis cycles.
 
-= Will it slow down my website? =
+= How does the 20% annual discount work? =
 
-No. ConvertyBot is optimized for performance with lazy loading and minimal footprint. It won't affect your page speed.
+Pay the yearly total upfront and you save two months. Switch between monthly and annual at any time from the admin page — it takes one click.
 
-= Is customer data secure? =
+= Can I cancel anytime? =
 
-Yes! We follow WordPress security best practices and are fully GDPR compliant. No personal data is collected without explicit consent.
+Yes. Cancel from the Stripe Customer Portal linked inside the admin page. Your bot keeps working until the end of the period you already paid for. No refunds on partial months, no tricks.
 
-= Does it work with my theme? =
+= What happens if I run out of conversations? =
 
-ConvertyBot is compatible with all WordPress themes and page builders including Elementor, Divi, WPBakery, and more.
+The bot gracefully degrades — it shows a short offline message instead of chatting. You can either upgrade your plan or buy an overage pack ($5 / $20 / $35) that activates instantly.
 
-= Can I use it in multiple languages? =
+= What happens when my subscription expires or I cancel? =
 
-Yes! ConvertyBot supports multiple languages and can communicate with customers in their preferred language.
+The widget hides itself entirely from your storefront the moment your billing period ends — customers see nothing instead of a broken bubble. Custom branding (avatar, logo) reverts to defaults. Plan-gated features (integrations, advanced strategies, custom branding, public API) lock cleanly. Reactivate from the Subscription page in admin and everything restores within 60 seconds.
 
-= How accurate are the product recommendations? =
+= Can I customise the chatbot's appearance? =
 
-Very accurate! Our AI analyzes your product catalog and customer behavior to make intelligent, relevant recommendations.
+* **Growth** — upload a custom bot avatar and an optional widget header logo
+* **Pro** — branding-removal (no "Powered by ConvertyBot")
+* **Business** — full white-label (every reference to ConvertyBot is stripped)
+
+All configurable from **Configuration → Appearance** with WordPress Media Library pickers and live previews.
+
+= Will it slow my site down? =
+
+No. The widget is lazy-loaded, runs in an isolated shadow DOM, and makes zero blocking requests on page load. Lighthouse scores stay intact.
+
+= Is my data secure? =
+
+* All API calls over TLS
+* No personal data sent to our servers without explicit consent
+* GDPR-ready consent banner built in
+* Data retention limited to your plan's window
+* Full data-export and data-deletion endpoints
+
+= What AI model is behind this? =
+
+Mistral Small 3 via OpenRouter — tuned for e-commerce conversational tone. All plans use the same core model; higher tiers get richer prompt context, more recommendation depth, and more conversation history.
+
+= Can I run A/B tests? =
+
+Yes — on Pro and above. Test welcome messages, timings, strategy mixes, and coupon offers side-by-side.
+
+= Can I integrate with my email / CRM tools? =
+
+* **Pro:** Klaviyo, Mailchimp
+* **Business:** add Zapier, n8n, Make.com, Slack, and any HTTPS endpoint via custom webhook (with optional HMAC-SHA256 signing)
+* **Enterprise:** custom integrations on request
+
+Every integration card has a "Send test event" button and an activity log so you can verify wiring without writing code.
+
+= Can I call the API from my own apps? =
+
+Yes — Business and above unlock a public API token (`cbt_pk_…`) you generate from **Configuration → Developer**. The token authenticates external apps (CRMs, BI dashboards, Zapier, partner tools) on the `/api/public/*` endpoints — read analytics summaries, push custom events, query plan info. CORS allowlist is per-shop and configurable. Endpoint reference with example request/response bodies lives right inside the Developer tab.
 
 = What if I need help? =
 
-Free users get email support. Paid plans include priority support, and Enterprise users get a dedicated account manager.
+All plans: email support. Growth: priority email. Pro: priority email + live chat. Business: dedicated account manager. Enterprise: dedicated SLA with a named engineer.
 
-= Can I try it before paying? =
+= Do you offer a demo I can try? =
 
-Yes! Start with our free plan, or try any paid plan free for 14 days with no credit card required.
-
-= How do I track performance? =
-
-The built-in analytics dashboard shows conversations, conversions, revenue, visitor journeys, and more in real-time.
+Yes — a fully interactive demo lives at [convertybot.com/demo](https://convertybot.com/demo.html).
 
 == Screenshots ==
 
-1. AI chatbot widget engaging with a customer on the frontend
-2. Analytics dashboard showing conversions and revenue
-3. Configuration page with appearance customization
-4. Coupon rules management for automated discounts
-5. Conversation history with full chat transcripts
-6. Visitor journey tracking showing the path to purchase
-7. Mobile-responsive chatbot on smartphone
-8. Setup wizard for easy configuration
+1. The widget engaging a visitor mid-browse
+2. Admin subscription page — plan, usage, packs, feature comparison
+3. Configuration page with six tabs (Appearance / Voice / Proactive strategies / Conversation behavior / Advanced / Developer)
+4. Custom branding pickers — bot avatar + header logo with live preview
+5. Proactive strategy picker — seven strategies, plan-capped, single-active
+6. Integrations page — Klaviyo, Mailchimp, Zapier, n8n, Make, Slack, custom webhook with HMAC
+7. Developer tab — masked API keys, curl examples, expandable endpoint reference
+8. Analytics dashboard with conversion attribution
+9. Coupon rule editor with trigger conditions
+10. Visitor journey timeline with engagement scoring
+11. Onboarding tour spotlighting the admin experience
+12. Mobile widget in action
 
 == Changelog ==
 
+= 2.4.3 — Chat persistence definitive fix + production cleanup =
+
+* FIXED: Chat history loss on the first refresh after a cold-start conversation. The widget now adopts the survival-cookie sessionId BEFORE attempting localStorage recovery, so even when localStorage is missing or corrupt the chat session id stays canonical and the conversation is rehydrated from the backend on init.
+* CHANGED: Removed all debug console.log statements from the storefront widget — clean production output.
+
+= 2.4.2 — Persistence reliability hardening (round 3) =
+
+* FIXED: Visitor-tally Mongo dedup wasn't gating fast enough on the very first refresh after a cold-start visit (the per-session marker only protects the same UserSession id, and replica read lag could miss a freshly-stamped cross-session marker). Added a Redis-backed dedup gate keyed by `(siteId, guestId|userId)` with 30-min TTL, with an in-process map fallback when Redis is unavailable — guaranteed single-count regardless of how many UserSessions get created for the same visitor.
+* FIXED: One-shot legacy-storage purge on first init after upgrade. The pre-2.4.0 widget wrote chat sessions through a btoa/escape "encryption" that occasionally failed UTF-8 round-trip on first refresh. Visitors carrying that legacy blob in localStorage from before the upgrade now have it cleared on first load (so the next save uses native JSON from a clean slate) instead of repeatedly tripping the silent decryption failure.
+* DEBUG: Widget now prints `[ConvertyBot] frontend.js v2.4.2 loaded` to the browser console on every page load, so merchants can confirm in DevTools that the freshly-deployed JS is what the browser is actually executing (vs. a CDN / page-cache plugin / browser disk cache serving stale code).
+
+= 2.4.1 — Persistence reliability hardening (round 2) =
+
+* FIXED: Visitor counter still incremented on the first refresh after a cold start because the per-session dedup marker (`visitorCountedAt`) only protects the same UserSession id — when the engagement SDK was forced to create a new session (lost localStorage, ITP eviction, isActive flipped by `/tracking/session/end`), the new session had no marker and got counted again. Tally now also dedups across all recent UserSessions for the same `(siteId, guestId|userId)` within the 30-minute window.
+* FIXED: Chat history first-refresh loss when the JS persistence migration silently dropped the legacy encrypted entry. The widget now ALWAYS rehydrates from `GET /api/chat/sessions/:id/messages` on init (using the survival cookie's session id) and adopts server history whenever it strictly contains more messages than the local copy.
+
+= 2.4.0 — Persistence reliability fixes =
+
+**Strategy picker — silent ghost-revert fix**
+* FIXED: Strategy save handler used the merchant's saved strategies list as the "plan-allowed" gate (typo in plan-cap check), so any new pick that wasn't already saved was silently reverted to Ghost. Now correctly resolves the plan-allowed list from the snapshot's plan tier (Free Trial / Starter / Growth / Pro / Business / Enterprise).
+
+**Chat history persistence — first-refresh data loss**
+* FIXED: Chat session round-trip through home-grown btoa/escape "encryption" silently dropped messages on the first refresh after a cold-start conversation (encryption returned null on certain UTF-8 byte patterns; loadSession then wiped localStorage without logging). Replaced with native JSON.stringify/parse — the encryption never provided real security since the key was derivable from the domain. Migration path included for legacy encrypted entries.
+* NEW: Server-side fallback. If localStorage is empty/corrupt but the chat session id cookie survives (private window first refresh, ITP eviction, iframe storage partition in Shopify embed), the widget rehydrates the conversation from `GET /api/chat/sessions/:id/messages` so users never lose their chat.
+
+**Visitor counter — refresh inflation fix**
+* FIXED: `/api/tracking/session` was incrementing `visitorsThisMonth` on every successful POST, regardless of dedup. A single visitor refreshing N times appeared as N visitors. Now routes through the existing `tallyVisitorForSession` helper which honours the documented 30-minute inactivity gap (same convention as Google Analytics).
+* FIXED: `UserTrackingService.createUserSession` now reuses the most recent active UserSession for the same `(siteId, userId|guestId)` within the 30-minute window instead of always inserting a new doc — eliminating duplicate Visitor Journey rows on refresh.
+
+= 2.3.3 — Custom branding, Developer tab, Public API =
+
+**Custom branding (Growth+)**
+* NEW: WordPress Media Library pickers for bot avatar + widget header logo with live previews
+* NEW: Custom avatar renders in chat header AND next to every bot message bubble
+* NEW: Optional widget header logo replaces the chatbot name when set
+* IMPROVED: Branding auto-reverts to default Gabriel SVG + chatbot name when subscription becomes inactive
+
+**Developer tab (Configuration → Developer)**
+* NEW: Plugin connection key (`sk_live_…`) shown masked with show/copy controls
+* NEW: Public API token (`cbt_pk_…`) generator (crypto-strong, client-side) with regeneration confirmation
+* NEW: CORS origin allowlist for browser-side external apps
+* NEW: Quick-start `curl` examples with your real key + base URL prefilled
+* NEW: Expandable endpoint reference table — click any row to see example request/response bodies for `/merchant/plan`, `/merchant/usage`, `/chat`, `/merchant/strategies`, `/api/public/ping`, `/api/public/me`, `/api/public/analytics/summary`, `/api/public/events`
+
+**Public API (Business+)**
+* NEW: `/api/public/*` router authenticated by `cbt_pk_` token in `X-API-Key` header
+* NEW: `GET /ping`, `GET /me`, `GET /analytics/summary`, `POST /events`
+* NEW: Per-shop CORS enforcement against the configured allowlist
+
+**Plan-status UX**
+* CHANGED: "Powered by ConvertyBot" badge is now plan-controlled automatically (no manual toggle that did nothing). Pro+ hides it; Free/Starter/Growth show it. Read-only status row in the admin reflects the live plan.
+* CHANGED: "Full white-label" toggle replaced with the same plan-status row pattern. Auto-applied on Business/Enterprise.
+
+**Strategy picker**
+* FIXED: Strategy selection now persists correctly after refresh (PHP render no longer gated by stale plan check)
+* FIXED: Disabled checkbox no longer prevents the saved value from being submitted on the next save
+* IMPROVED: Single-active radio behaviour enforced both client-side and server-side
+
+**Configuration save reliability**
+* FIXED: "Leave site?" dialog when clicking Save (form submit was falling through to native POST because legacy admin.js handler was gated on a class the V2 template didn't have)
+* FIXED: `engagement_tracking` option silently flipped to `false` on any partial-form save (with one-time auto-repair for affected installs)
+* FIXED: 11 boolean settings (chatbot_enabled, auto_open, sound_enabled, etc.) had inconsistent save semantics — now unified via a single form-level marker
+* FIXED: `show_cookie_consent` toggle didn't persist after refresh
+* FIXED: Stuck "Saving…" button label after switching tabs (race condition between two submit handlers — old one removed)
+* FIXED: Public API token + CORS origins now persisted by the AJAX save handler, with format validation and URL sanitization
+
+**Subscription enforcement**
+* NEW: Widget hides entirely on the storefront when subscription is cancelled / past grace period (no broken bubble for customers)
+* NEW: Hard-override `convertybot_widget_denied` flag set whenever `/chat` returns 403/429 — survives plan-snapshot cache lag
+* NEW: Strategies tab locks read-only when subscription inactive (server + client both enforce)
+* NEW: Analytics export client-side gate against plan features (cancelled subs can't trigger downloads)
+
+**Storefront tracking & engagement**
+* FIXED: Visitor journey + engagement events now correctly captured (the `engagement_tracking` regression above was blocking all SDK loads)
+* FIXED: 1:1 alignment — every new UserSession created equals exactly +1 on the "Visitors analysed" counter (Visitor Journey row count = subscription page counter, always)
+* FIXED: Conversation counter no longer increments by 2 per message (legacy duplicate increment in ChatService removed)
+* IMPROVED: 30-minute inactivity gap defines a new visit (standard web-analytics convention)
+
+**Onboarding tour**
+* NEW: 14-step guided admin walkthrough on first install (replayable from the header)
+* NEW: SVG-mask spotlight, multi-page navigation via user-meta cursor
+* FIXED: `sendBeacon` save so progress survives navigation between admin pages (was a race condition causing back-and-forth loops)
+* FIXED: Configuration page URL now points to the correct slug (`convertybot-config`)
+
+**Dashboard rebuild**
+* CHANGED: ConvertyBot main dashboard now reads live data from `/merchant/plan` (legacy custom WP tables abandoned — they were never populated in V3 and always showed 0)
+* NEW: Hero card with plan + status + next billing date, usage cards (conversations + visitors with progress bars), all-time totals, quick actions, system status
+
+**Plan snapshot freshness**
+* IMPROVED: Plan snapshot transient TTL reduced from 5 minutes to 60 seconds so plan changes propagate to the storefront within a minute
+* NEW: Snapshot eagerly refreshed when admin loads Configuration or Dashboard pages
+
+**Subscription page polish**
+* IMPROVED: Hero now shows "Next billing: DATE (N days)" + "Current period started" — backend `plan.billing.*` fields correctly read
+* IMPROVED: Usage cards now show real `conversationsUsed / conversationsLimit` (was showing `0 UNLIMITED` due to wrong field path)
+* IMPROVED: Feature comparison matrix shows real ✓/— marks across all six tiers (was all dashes)
+* CHANGED: API key block removed from this page — moved to the Developer tab to consolidate all API/credentials UX
+
+**Integrations page**
+* REDESIGNED: Now matches the cb2 design language used by Subscription / Configuration
+* NEW: Connect form is hidden behind the "Connect" button rather than always visible (no more duplicate Connect buttons)
+* NEW: HMAC secret field with explainer + crypto-strong "Generate" button + clear documentation of `X-Convertybot-Signature`
+* FIXED: "What gets sent?" sample-payloads drawer now populated correctly (PHP envelope was wrong)
+* NEW: Activity log + send-test buttons on every connector
+
+**Backend hardening**
+* NEW: `/merchant/api-token` endpoint to sync the public token from the WP plugin to the backend Shop document
+* NEW: `requireActiveSubscription` middleware on `/integrations` and `/merchant/strategies` (was missing — cancelled shops could still hit them)
+* FIXED: `/api/chat` validation no longer requires `context.currentUrl` so external API callers (Postman, Zapier) can call it
+* FIXED: Per-billing-period usage reset on tier change in support-backend plan-change paths (parallels Stripe webhook behaviour)
+* FIXED: Several v1 enum values (`free`, `cancelled`, `professional`, `trial`) replaced with v2 values across the support backend and admin dashboard
+
+= 2.1.0 — Marketplace-quality admin =
+* REDESIGNED: admin subscription page with modern hero, usage dashboard, plans grid with segmented monthly/annual toggle, collapsible 9-feature comparison matrix, overage-packs section with per-conversation pricing, and a "What's New" changelog card
+* REDESIGNED: progress bars with colour transitions at 50/80/100% thresholds
+* ADDED: "+N from packs" chip on the conversation usage bar
+* ADDED: Dynamic feature flag rendering — unavailable features are greyed out with an "Upgrade to X" hint
+* ADDED: Opt-in dark mode tokens (via `prefers-color-scheme`)
+* ADDED: Full plan-aware strategy picker in the Configuration page
+* ADDED: Customer Portal button for one-click billing management
+* IMPROVED: Widget frontend — gracefully hides on subscription inactive (403), shows fallback on quota exceeded (429), respects branding-removal on Pro+
+* FIXED: Per-shop strategy allowlist persisted correctly via new `POST /api/merchant/strategies` endpoint
+
+= 2.0.0 — Six-tier pricing + Stripe realignment =
+* NEW: Six plan tiers — Free Trial / Starter / Growth / Pro / Business / Enterprise
+* NEW: Free Trial is now **lifetime** (100 conversations, no time limit) — no more 14-day clock
+* NEW: Overage conversation packs (100/500/1,000 at $5/$20/$35)
+* NEW: Stripe Customer Portal integration for self-serve billing
+* NEW: Scheduled downgrades apply cleanly at end-of-period instead of immediately
+* NEW: Past-due → expired 14-day grace window with automated transition
+* NEW: Webhook idempotency via event-id deduplication
+* NEW: Atomic conversation credit consumption — zero race conditions under load
+* NEW: `POST /api/merchant/{plan,usage,checkout,portal,change-plan,strategies}` merchant API surface
+* NEW: Per-shop enabled-strategies allowlist, plan-capped
+* RENAMED: Subscription statuses aligned with Stripe (trialing / active / past_due / expired / canceled)
+* IMPROVED: Strategy identifiers — canonical English IDs (Ghost / Host / Guide / Advisor / Hunter / Closer / Blitz)
+* IMPROVED: LLM cost model — Mistral Small 3 single-model architecture, 92–97% gross margin
+
 = 1.0.32 =
-* NEW: AI-driven proactive engagement system with 7 configurable levels (Ghost, Observer, Zen, Smart Seller, Advisor, Hunter, Blitz)
-* NEW: Behavior-based smart triggers — product dwell (45s), deep scroll (80%), product comparison (3+ products), cart idle (60s), category browsing (3+ pages)
-* NEW: Non-intrusive teaser notification card with bot avatar, name, AI-generated message, and Reply CTA
-* NEW: AI-generated followup messages replacing all hardcoded strings — every proactive message is contextual and unique
-* NEW: Exit intent overlay for high engagement levels (Level 6+) to catch leaving visitors
-* NEW: Coupon eligibility detection — automatically offers relevant discounts when visitor matches coupon rules
-* NEW: Re-engagement system — gently re-engages visitors who closed the chat but are still browsing
-* NEW: Proactive engagement CSS with dark mode support, responsive design (mobile/tablet), and reduced motion accessibility
-* IMPROVED: 3-layer throttling to prevent message spam (30s cooldown between triggers, 4 max behavior messages per session, 20 req/min backend rate limit)
-* IMPROVED: Message deduplication — prevents the same message from appearing twice in a row
-* IMPROVED: Enriched API payloads with viewed products, page history, dwell times, and visitor context for smarter AI responses
-* IMPROVED: All proactive messages try AI first (2s timeout) with hardcoded fallback — zero downtime even if API is slow
-* ADDED: Multi-channel support with `canal` field on chat sessions and messages
-* ADDED: Engagement level selector in admin settings (Shopify + WooCommerce)
+* NEW: AI-driven proactive engagement with 7 configurable levels (legacy naming)
+* NEW: Behaviour-based smart triggers (product dwell, deep scroll, product comparison, cart idle, category browsing)
+* NEW: Non-intrusive teaser notification card with bot avatar and AI-generated message
+* NEW: AI-generated followups — every proactive message is contextual and unique
+* NEW: Exit-intent overlay for high engagement levels
+* NEW: Coupon eligibility detection auto-offers relevant discounts
+* IMPROVED: Three-layer throttling to prevent message spam
+* IMPROVED: Enriched API payloads with viewed products, page history, dwell times
 
 = 1.0.31 =
-* FIXED: Checkout "Service Unavailable" error when using AI-generated coupons
-* FIXED: Backend API notification was using encrypted API key instead of decrypted key
-* FIXED: Coupon usage not being properly tracked in MongoDB backend
-* IMPROVED: Added 2-second timeout for backend API calls to prevent checkout hanging
-* IMPROVED: Better error handling for coupon tracking during checkout
+* FIXED: Checkout "Service Unavailable" when using AI-generated coupons
+* FIXED: Backend API notification was using encrypted API key
+* FIXED: Coupon usage not being tracked in backend
+* IMPROVED: 2-second timeout for backend calls to prevent checkout hang
 
 = 1.0.30 =
-* FIXED: Fatal error when updating products (wc_get_product_related_posts -> wc_get_related_products)
-* FIXED: Product sync crash on update operation
+* FIXED: Fatal error on product update (`wc_get_product_related_posts` → `wc_get_related_products`)
 
 = 1.0.29 =
-* FIXED: Chat button not reappearing after minimizing chat (inline styles from auto_open were persisting)
-* IMPROVED: Removed all debug console.logs for production-ready clean code
+* FIXED: Chat button not reappearing after minimising
+* IMPROVED: Production-ready clean code (debug logs removed)
 
-= 1.0.28 =
-* FIXED: Insight badges showing empty in visitor journeys timeline ({{this}} template replacement bug)
-* FIXED: Simple variable replacement was overwriting {{this}} placeholder before #each loop could process it
+= Older versions =
 
-= 1.0.27 =
-* FIXED: Empty yellow insight badges in visitor journeys timeline
-* ADDED: Debug logging for insights data to diagnose data issues
-* ADDED: Extra cleanup to remove empty timeline-insights divs
-* IMPROVED: Better filtering of non-string and empty insights
-
-= 1.0.26 =
-* FIXED: Chat window not closing when minimize button clicked
-* FIXED: Removed CSS rule that was preventing chat from hiding (display: flex !important)
-* IMPROVED: Chat visibility now properly controlled by .convertybot-visible class
-
-= 1.0.25 =
-* FIXED: Page load performance issues caused by aggressive JavaScript
-* REMOVED: MutationObserver and multiple timeout watchers that slowed page load
-* SIMPLIFIED: Button show/hide logic using standard jQuery methods
-
-= 1.0.24 =
-* FIXED: Chat button visibility improvements
-* ADDED: Global function for button hiding
-
-= 1.0.23 =
-* FIXED: Mobile font size (10px) for chat messages now properly applied
-* FIXED: Mobile avatar positioning (bot: left -10px, user: right -11px)
-* IMPROVED: CSS specificity for mobile styles in chatbot-improvements.css
-
-= 1.0.22 =
-* ADDED: Inline styles in PHP template for mobile responsiveness
-* IMPROVED: Button hiding mechanism
-
-= 1.0.21 =
-* IMPROVED: Mobile responsive design - smaller, more compact chat interface
-* FIXED: Message text size reduced to 12px for better mobile readability
-* FIXED: Suggestion chips font size optimized for mobile (10px)
-* FIXED: Chat button visibility issue on initial page load with auto-open
-* FIXED: Cookie consent banner button text overflow on mobile
-* IMPROVED: Better user experience on small screens
-
-= 1.0.20 =
-* FIXED: Auto-scroll now scrolls to the START of bot messages (not the end)
-* FIXED: Currency format display (EUR120 now shows as 120,00 €)
-* IMPROVED: Price formatting with proper locale support
-* FIXED: Suggestion chips no longer require horizontal scroll on mobile
-* IMPROVED: Cookie consent banner mobile layout
-
-= 1.0.19 =
-* IMPROVED: Mobile responsive chat window - positioned in bottom-right corner
-* IMPROVED: Products modal with margins and centered layout on mobile
-* IMPROVED: Cookie consent banner compact design for mobile
-* FIXED: Chat window no longer covers full screen on mobile devices
-* REDUCED: All mobile element sizes for better UX
-
-= 1.0.18 =
-* FIXED: Message formatting preserved after page navigation
-* FIXED: Bot message HTML/CSS formatting no longer lost on reload
-* FIXED: Newline characters preserved in sanitizeMessageContent()
-
-= 1.0.17 =
-* FIXED: Sender name in support emails
-* FIXED: Last occurrence of old plugin name updated to ConvertyBot
-* IMPROVED: Brand consistency across all plugin files
-
-= 1.0.16 =
-* NEW: Tax inclusion in payment sessions
-* FIXED: Deleted customer ID handling for subscription retry
-* FIXED: Z-index problems in modals for plugin interfaces
-* ADDED: Confirmation dialogs before subscription upgrade/downgrade
-
-= 1.0.15 =
-* NEW: Usage tracking for monthly conversations and API calls
-* IMPROVED: Plugin ready for marketplace submission
-* FIXED: Various UI/UX improvements
-
-= 1.0.14 =
-* Full WordPress Plugin Check compliance
-* Added proper output escaping for all template files
-* Added translators comments for internationalized strings
-* Fixed ordered placeholders in translation strings
-* Added phpcs:ignore comments for safe database queries
-* Updated readme with external service disclosure
-* Created languages folder for translations
-* Reduced tags to 5 as per WordPress.org guidelines
-
-= 1.0.13 =
-* Security improvements and WordPress coding standards compliance
-* Improved input sanitization and output escaping
-* Enhanced nonce verification for all AJAX requests
-* Performance optimizations
-
-= 1.0.12 =
-* Fixed conversation counter display
-* Improved monthly usage reset functionality
-* Bug fixes for authenticated user tracking
-
-= 1.0.11 =
-* NEW: Visitor journey tracking
-* IMPROVED: Analytics dashboard with more metrics
-* IMPROVED: Coupon generation system
-* FIXED: Various bug fixes
-
-= 1.0.10 =
-* Initial public release
-* AI-powered product recommendations
-* Dynamic coupon generation
-* Comprehensive analytics dashboard
-* Customizable chatbot appearance
-
-= Upcoming Features =
-
-* Advanced A/B testing for messages
-* Integration with email marketing tools
-* Voice chat support
-* Advanced customer segmentation
-* Predictive analytics
-* More AI models
+For the full history from 1.0.10 onwards, see [convertybot.com/changelog](https://convertybot.com/changelog).
 
 == Upgrade Notice ==
 
+= 2.3.3 =
+Major release. Custom branding (avatar + header logo), brand-new Developer tab with public API + endpoint reference, redesigned integrations page, full subscription enforcement on the storefront (widget hides on inactive plans), and dozens of save-handler bug fixes. One-time auto-repair runs on first admin page load to restore any options that were accidentally wiped by the legacy save handler. Strongly recommended for all stores.
+
+= 2.1.0 =
+Redesigned admin experience — worth the update. New plans page lets you see your plan, usage, and upgrade options at a glance. Better progress bars, clearer upgrade paths, and a live What's New panel. No migration needed.
+
+= 2.0.0 =
+Major release. New 6-tier pricing with better value at every level, lifetime Free Trial (no more 14-day clock), overage packs, and a hardened Stripe + subscription engine. Strongly recommended update. Existing shops are auto-migrated on first admin-page load.
+
 = 1.0.32 =
-Major feature release — Adds AI-driven proactive engagement system with 7 configurable levels. The chatbot now intelligently engages visitors based on real behavior (product dwell, deep scroll, cart idle, etc.) with AI-generated contextual messages instead of hardcoded strings. Includes non-intrusive teaser notifications, exit intent overlay, coupon eligibility detection, and re-engagement. Highly recommended update for all stores wanting to boost conversions.
+Major feature release — AI-driven proactive engagement with 7 levels. Strongly recommended for all stores wanting higher conversion.
 
 = 1.0.31 =
-Critical fix - Resolves "Service Unavailable" error during checkout when using AI-generated coupons. The backend API notification was using an encrypted API key which caused authentication failures. Coupon usage is now properly tracked in the backend.
-
-= 1.0.29 =
-Critical fix - Chat button now properly reappears after minimizing the chat. Also includes production-ready clean code with all debug console.logs removed.
-
-= 1.0.28 =
-Fix for empty insight badges - The {{this}} template placeholder in visitor journey timelines was being replaced with empty string before the #each loop could process it. Insights now display correctly.
-
-= 1.0.27 =
-Debug update - Added logging to diagnose empty insight badges in visitor journeys. Check browser console for insights data.
-
-= 1.0.26 =
-Critical fix - Chat window can now be properly closed/minimized. Also fixes mobile font sizes and avatar positioning.
-
-= 1.0.21 =
-Mobile experience update - Significantly improved mobile responsive design with smaller, more compact chat interface. Recommended for all users with mobile visitors.
-
-= 1.0.20 =
-UX improvements - Better auto-scroll behavior and proper currency formatting. Recommended update.
-
-= 1.0.19 =
-Major mobile responsive update - Chat window and modals now properly sized for mobile devices.
-
-= 1.0.14 =
-WordPress Plugin Check compliance update - Recommended for all users. Includes security improvements and internationalization enhancements.
-
-= 1.0.13 =
-Security update - Please update immediately for improved security and WordPress coding standards compliance.
+Critical fix — resolves "Service Unavailable" during checkout with AI-generated coupons.
 
 == External Services ==
 
-This plugin connects to the ConvertyBot API service (https://convertybot.com) to provide AI-powered chat functionality. When using this plugin:
+ConvertyBot communicates with the ConvertyBot API (https://api.convertybot.com) to provide AI-powered chat, analytics, and billing:
 
-* Product catalog data is securely transmitted for AI processing
-* Chat conversations are processed through the ConvertyBot AI service
-* Analytics data is stored to provide dashboard insights
+* **Product catalogue** — read-only sync so the AI can recommend products accurately
+* **Chat conversations** — processed through the ConvertyBot AI service for response generation
+* **Analytics** — aggregated into the dashboard you see in WordPress admin
+* **Billing** — managed through Stripe (PCI-compliant, we never see card data)
+* **Integrations** — outbound webhooks to merchant-configured destinations (Klaviyo, Mailchimp, Zapier, n8n, Make, Slack, custom URLs) only when the merchant connects them
+* **Public API (Business+)** — inbound calls from merchant-owned apps using the merchant's own `cbt_pk_` token
 
-No personal data is collected without user consent. The plugin includes a GDPR-compliant consent banner.
+No personal visitor data is collected without consent. The plugin ships with a GDPR-ready consent banner. Visitor data is anonymised by default; store-owner data is limited to shop metadata (domain, email, plan) plus the conversation / analytics payloads you'd expect.
 
-**Service Provider:** ConvertyBot
-**Terms of Service:** [https://convertybot.com/terms](https://convertybot.com/terms)
-**Privacy Policy:** [https://convertybot.com/privacy](https://convertybot.com/privacy)
+* **Terms of Service:** [https://convertybot.com/terms](https://convertybot.com/terms.html)
+* **Privacy Policy:** [https://convertybot.com/privacy](https://convertybot.com/privacy.html)
+* **Data Processing Addendum:** available on request from legal@convertybot.com
 
 == Support & Community ==
 
-* **Website:** [https://convertybot.com/](https://convertybot.com/)
-* **Documentation:** [https://convertybot.com/docs](https://convertybot.com/docs)
-* **Support Email:** support@convertybot.com
+* **Website:** [convertybot.com](https://convertybot.com/)
+* **Live demo:** [convertybot.com/demo](https://convertybot.com/demo.html)
+* **Documentation:** [convertybot.com/docs](https://convertybot.com/docs)
+* **Support email:** support@convertybot.com
+* **Status page:** [status.convertybot.com](https://status.convertybot.com/)
+* **Feature requests:** [feedback.convertybot.com](https://feedback.convertybot.com/)
 
-== Why Choose ConvertyBot? ==
+== Why choose ConvertyBot? ==
 
-**💰 Increase Revenue** - Convert more visitors into paying customers
-**⏰ Save Time** - Let AI handle customer questions 24/7
-**📈 Grow Faster** - Scale your sales without scaling your team
-**🎯 Better Targeting** - Personalized recommendations that convert
-**🛡️ Stay Secure** - GDPR compliant with enterprise security
-**🚀 Start Free** - No risk, immediate results
+**💰 Revenue that compounds** — every visitor is a chance to sell
+**⏰ Always on** — the bot doesn't sleep, doesn't take breaks, doesn't quit
+**📈 Scales with you** — 100 conversations free, 10,000+ on Business, unlimited on Enterprise
+**🎯 Right message, right moment** — seven behaviour-aware strategies
+**🔌 Open to your stack** — public API + 6 native integrations + custom webhooks
+**🛡️ Built right** — GDPR, Stripe-grade billing, audit trails, 14-day grace on payment failure
+</content>
