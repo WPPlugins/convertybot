@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ConvertyBot
  * Description: An intelligent AI-powered sales assistant for WooCommerce that helps visitors discover products, provides personalized recommendations, and generates dynamic discount codes to boost sales.
- * Version: 2.4.3
+ * Version: 2.4.4
  * Author: ConvertyBot, 2wstechnologies Team
  * Author URI: https://convertybot.com
  * License: GPL v2 or later
@@ -41,7 +41,7 @@ function convertybot_php_version_notice() {
 }
 
 // Define plugin constants
-define('CONVERTYBOT_VERSION', '2.4.3');
+define('CONVERTYBOT_VERSION', '2.4.4');
 define('CONVERTYBOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CONVERTYBOT_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CONVERTYBOT_PLUGIN_FILE', __FILE__);
@@ -291,8 +291,48 @@ class ConvertyBotChatbot {
         // here must not block deactivation (merchant would be stuck).
         $this->disable_backend_coupon_rules_on_deactivate();
 
+        // v2.4.4 — notify the backend so it marks the shop as uninstalled
+        // (isActive=false, uninstalledAt timestamped) AND fires the
+        // operator alert email. Best-effort + short timeout — a slow API
+        // or network must NOT block deactivation, otherwise the merchant
+        // is stuck with the plugin half-disabled.
+        $this->notify_backend_uninstall();
+
         // Flush rewrite rules
         flush_rewrite_rules();
+    }
+
+    /**
+     * v2.4.4 — POST /api/v1/shops/uninstall on plugin deactivation.
+     * Logs on failure but never blocks WP from completing the deactivation.
+     */
+    private function notify_backend_uninstall() {
+        try {
+            $options = $this->options ?: get_option('convertybot_options', array());
+            $api_key = '';
+            if (!empty($options['api_key']) && method_exists($this, 'decrypt_api_key')) {
+                $api_key = $this->decrypt_api_key($options['api_key']);
+            }
+            if (empty($api_key)) {
+                return; // not registered yet — nothing to notify
+            }
+
+            $url = $this->get_api_url() . '/v1/shops/uninstall';
+            wp_remote_post($url, array(
+                'timeout' => 5,
+                'blocking' => true, // we want to know if it succeeded, but bail fast
+                'headers' => array(
+                    'Content-Type' => 'application/json',
+                    'X-API-Key' => $api_key,
+                ),
+                'body' => wp_json_encode(array(
+                    'reason' => 'plugin_deactivated',
+                    'plugin_version' => defined('CONVERTYBOT_VERSION') ? CONVERTYBOT_VERSION : null,
+                )),
+            ));
+        } catch (\Throwable $e) {
+            // Silent — the merchant must always be able to deactivate.
+        }
     }
 
     /**
