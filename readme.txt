@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.7
 Requires PHP: 7.2
-Stable tag: 2.4.5
+Stable tag: 2.4.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -256,6 +256,11 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 
 == Changelog ==
 
+= 2.4.6 =
+
+* FIXED: On some themes the "Add to cart" icon dropped onto its own line under the price. The icon is now smaller and always stays next to "View product"; if the card is too narrow, both move together under the price.
+* FIXED: Products with options showed "0,00 €" in chat cards. They now show the shop's real price, e.g. "From 89,00 €" when the options have different prices.
+
 = 2.4.5 — Add to cart from the chat =
 
 * NEW: "Add to cart" icon on the product cards the assistant recommends, in the chat and in the "All recommended products" window. Visitors add a product without leaving the conversation; a label appears on hover, the shop's header cart and mini-cart update, and a "✓ Added to your cart · View cart" line confirms it.
@@ -436,6 +441,9 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 For the full history from 1.0.10 onwards, see [convertybot.com/changelog](https://convertybot.com/changelog).
 
 == Upgrade Notice ==
+
+= 2.4.6 =
+Layout fix: the "Add to cart" icon in chat product cards stays next to "View product" on every theme, and products with options show their real price instead of 0.
 
 = 2.4.5 =
 Visitors can now add recommended products to their cart straight from the chat. Chat cards now follow the shop language: shops that are neither English nor French will see English cards instead of French. Also fixes raw HTML in product cards and clipped admin numbers.

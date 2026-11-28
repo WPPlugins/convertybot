@@ -859,10 +859,10 @@
                             </div>
                             <div class="product-inline-footer">
                                 <div class="product-inline-price">${product.price_html ? this.sanitizePriceHtml(product.price_html) : this.escapeHtml(this.formatPrice(product.price))}</div>
-                                <a href="${this.escapeHtml(this.safeUrl(product.url))}" class="product-inline-link" target="_blank" rel="noopener noreferrer">
-                                    ${this.escapeHtml(this.t('viewProduct'))}
-                                </a>
-                                ${this.cartButtonHtml(product)}
+                                <div class="cb-inline-actions">
+                                    <a href="${this.escapeHtml(this.safeUrl(product.url))}" class="product-inline-link" target="_blank" rel="noopener noreferrer">${this.escapeHtml(this.t('viewProduct'))}</a>
+                                    ${this.cartButtonHtml(product)}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1104,7 +1104,7 @@
                 return `<span class="cb-out-of-stock">${this.escapeHtml(this.t('outOfStock'))}</span>`;
             }
             if (Array.isArray(product.variants) && product.variants.length > 0) {
-                return `<a data-cb-options="1" href="${this.escapeHtml(this.safeUrl(product.url))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${this.escapeHtml(this.t('chooseOptions'))}</a>`;
+                return `<a data-cb-options="1" data-product-id="${this.escapeHtml(String(product.id || ''))}" data-product-url="${this.escapeHtml(this.safeUrl(product.url) === '#' ? '' : this.safeUrl(product.url))}" href="${this.escapeHtml(this.safeUrl(product.url))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${this.escapeHtml(this.t('chooseOptions'))}</a>`;
             }
             const label = this.escapeHtml(this.t('addToCart'));
             return `<button type="button" class="cb-add-to-cart" data-product-id="${this.escapeHtml(String(product.id || ''))}" data-product-url="${this.escapeHtml(this.safeUrl(product.url) === '#' ? '' : this.safeUrl(product.url))}" aria-label="${label}" data-tip="${label}">`
@@ -1117,9 +1117,19 @@
         cartStatusCache: {},
         refreshCartButtons: function($scope) {
             const self = this;
-            const buttons = $scope.find('.cb-add-to-cart').toArray().map(el => $(el));
+            const buttons = $scope.find('.cb-add-to-cart, a[data-cb-options]').toArray().map(el => $(el)); // options links too, for their price (2.4.6)
             const apply = function($btn, st) {
-                if (!st || st.status === 'addable') return;
+                if (!st) return;
+                // v2.4.6 — the backend sends 0 for products with options: show the shop's own price
+                // ("À partir de 899,00 €") for those, and for any card whose backend price has no digit but 0.
+                if (st.price_html) {
+                    const $price = $btn.closest('.ai-product-card-inline, .modal-product-card').find('.product-inline-price, .product-info .price').first();
+                    if ($price.length && (st.status === 'needs_options' || !/[1-9]/.test($price.text()))) {
+                        $price.html(self.sanitizePriceHtml(st.price_html));
+                    }
+                }
+                if (st.status === 'addable') return;
+                if ($btn.is('.cb-add-to-cart')) self.hideCartTip(); // the icon is about to go: never leave its label behind
                 if (st.status === 'needs_options') {
                     $btn.closest('.ai-product-card-inline, .modal-product-card').addClass('cb-has-options');
                     $btn.replaceWith(`<a href="${self.escapeHtml(self.safeUrl(st.url || $btn.attr('data-product-url')))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${self.escapeHtml(self.t('chooseOptions'))}</a>`);

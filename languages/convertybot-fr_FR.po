@@ -61,3 +61,8 @@ msgstr "Prix sur demande"
 
 msgid "This product could not be added to your cart."
 msgstr "Ce produit n'a pas pu être ajouté à votre panier."
+
+#. translators: %s: lowest price of a product with options, e.g. "12,00 €"
+#, php-format
+msgid "From %s"
+msgstr "À partir de %s"

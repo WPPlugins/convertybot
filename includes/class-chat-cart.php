@@ -64,9 +64,29 @@ class ConvertyBot_Chat_Cart {
             return array('status' => 'out_of_stock');
         }
         if (!$product->is_type('simple') || !$product->is_purchasable()) {
-            return array('status' => 'needs_options', 'url' => $product->get_permalink());
+            return array('status' => 'needs_options', 'url' => $product->get_permalink(), 'price_html' => self::price_html($product));
         }
-        return array('status' => 'addable');
+        return array('status' => 'addable', 'price_html' => self::price_html($product));
+    }
+
+    /**
+     * The shop's own price for the chat card (v2.4.6). The ConvertyBot backend sends 0 for products with
+     * options, so the card shows this instead: "From 12,00 €" for a variable product whose prices differ.
+     *
+     * @param WC_Product $product Product.
+     * @return string Price HTML, or '' when the shop shows no price.
+     */
+    public static function price_html($product) {
+        if ($product->is_type('variable')) {
+            $min = $product->get_variation_price('min', true);
+            $max = $product->get_variation_price('max', true);
+            if ('' === $min || null === $min) {
+                return '';
+            }
+            /* translators: %s: lowest price of a product with options, e.g. "12,00 €" */
+            return $min !== $max ? sprintf(__('From %s', 'convertybot'), wc_price($min)) : wc_price($min);
+        }
+        return (string) $product->get_price_html();
     }
 
     /**
