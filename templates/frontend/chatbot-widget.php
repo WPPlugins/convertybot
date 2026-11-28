@@ -206,8 +206,8 @@ $auto_open = !empty($options['auto_open']);
 <div id="convertybot-products-modal" class="ai-products-modal" style="display: none;" onclick="ConvertyBotChat.closeProductsModal()">
     <div class="modal-content" onclick="event.stopPropagation()">
         <div class="modal-header">
-            <h3><?php echo esc_html__('Tous les produits recommandés', 'convertybot'); ?></h3>
-            <button class="modal-close" onclick="ConvertyBotChat.closeProductsModal()" aria-label="<?php esc_attr_e('Fermer', 'convertybot'); ?>">&times;</button>
+            <h3><?php echo esc_html__('All recommended products', 'convertybot'); ?></h3>
+            <button class="modal-close" onclick="ConvertyBotChat.closeProductsModal()" aria-label="<?php esc_attr_e('Close', 'convertybot'); ?>">&times;</button>
         </div>
         <div class="modal-body">
             <div class="products-grid" id="modal-products-grid">

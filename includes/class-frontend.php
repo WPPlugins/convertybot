@@ -50,6 +50,12 @@ class ConvertyBot_Frontend {
         add_action('wp_ajax_convertybot_get_products', array($this, 'handle_get_products'));
         add_action('wp_ajax_nopriv_convertybot_get_products', array($this, 'handle_get_products'));
 
+        // v2.4.5 — "Add to cart" icon on the chat product cards.
+        add_action('wp_ajax_convertybot_add_to_cart', array($this, 'handle_add_to_cart'));
+        add_action('wp_ajax_nopriv_convertybot_add_to_cart', array($this, 'handle_add_to_cart'));
+        add_action('wp_ajax_convertybot_cart_status', array($this, 'handle_cart_status'));
+        add_action('wp_ajax_nopriv_convertybot_cart_status', array($this, 'handle_cart_status'));
+
         add_action('wp_ajax_convertybot_track_event', array($this, 'handle_track_event'));
         add_action('wp_ajax_nopriv_convertybot_track_event', array($this, 'handle_track_event'));
         
@@ -230,7 +236,29 @@ class ConvertyBot_Frontend {
             'shopUrl' => get_site_url(),
             'shopName' => get_bloginfo('name'),
             'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'USD',
-            'viewProductText' => __('Voir le produit', 'convertybot'),
+            'viewProductText' => __('View product', 'convertybot'),
+            // v2.4.5 — chat card texts and prices in the shop's language.
+            'locale' => str_replace('_', '-', determine_locale()),
+            'i18n' => array(
+                'priceOnRequest' => __('Price on request', 'convertybot'),
+                'viewProduct'   => __('View product', 'convertybot'),
+                'addToCart'     => __('Add to cart', 'convertybot'),
+                'added'         => __('Added to your cart', 'convertybot'),
+                'viewCart'      => __('View cart', 'convertybot'),
+                'chooseOptions' => __('Choose options →', 'convertybot'),
+                'outOfStock'    => __('Out of stock', 'convertybot'),
+                'tryAgain'      => __('Try again', 'convertybot'),
+                /* translators: %d: number of reviews */
+                'reviews'       => __('%d reviews', 'convertybot'),
+                'noReviews'     => __('No reviews yet', 'convertybot'),
+                /* translators: %d: number of other products */
+                'moreProducts'  => __('See %d more products', 'convertybot'),
+                /* translators: %d: number of hidden products */
+                'showMore'      => __('Show more (%d products)', 'convertybot'),
+                'oneReview'      => __('1 review', 'convertybot'),
+                'oneMoreProduct' => __('See 1 more product', 'convertybot'),
+                'showOneMore'    => __('Show 1 more product', 'convertybot'),
+            ),
             'currencySymbol' => function_exists('get_woocommerce_currency_symbol') ? get_woocommerce_currency_symbol() : '$',
             // ✅ FIX Bug 2: Add user info for logged-in customer detection
             'isLoggedIn' => $user_info['isLoggedIn'],
@@ -963,6 +991,44 @@ class ConvertyBot_Frontend {
         }
 
         wp_send_json_success(array('messages' => $messages));
+    }
+
+    /**
+     * v2.4.5 — adds a product recommended in the chat to the visitor's cart.
+     * POST: nonce, product_id (backend product id), product_url.
+     */
+    public function handle_add_to_cart() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'convertybot_frontend_nonce')) {
+            wp_send_json_error(array('status' => 'error', 'message' => esc_html__('Invalid nonce', 'convertybot')));
+            return;
+        }
+        $backend_id = isset($_POST['product_id']) ? sanitize_text_field(ConvertyBot_Chat_Cart::request_string(wp_unslash($_POST['product_id']))) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised after the string check
+        $url        = isset($_POST['product_url']) ? esc_url_raw(ConvertyBot_Chat_Cart::request_string(wp_unslash($_POST['product_url']))) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised after the string check
+        $result     = ConvertyBot_Chat_Cart::add(ConvertyBot_Chat_Cart::product_id_from($backend_id, $url));
+        if ('added' === $result['status'] || 'needs_options' === $result['status']) {
+            wp_send_json_success($result);
+        }
+        wp_send_json_error($result);
+    }
+
+    /**
+     * v2.4.5 — tells the chat which recommended products can be added straight to the cart.
+     * POST: nonce, products[] of {id, url} (max 20). Answers one {status, url?} per product, same order.
+     */
+    public function handle_cart_status() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'convertybot_frontend_nonce')) {
+            wp_send_json_error(array('status' => 'error', 'message' => esc_html__('Invalid nonce', 'convertybot')));
+            return;
+        }
+        $items = isset($_POST['products']) && is_array($_POST['products']) ? array_slice(wp_unslash($_POST['products']), 0, 20) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field sanitised below
+        $out   = array();
+        foreach ($items as $item) {
+            $item       = is_array($item) ? $item : array();
+            $backend_id = isset($item['id']) ? sanitize_text_field(ConvertyBot_Chat_Cart::request_string($item['id'])) : '';
+            $url        = isset($item['url']) ? esc_url_raw(ConvertyBot_Chat_Cart::request_string($item['url'])) : '';
+            $out[]      = ConvertyBot_Chat_Cart::status(ConvertyBot_Chat_Cart::product_id_from($backend_id, $url));
+        }
+        wp_send_json_success($out);
     }
 
     /**

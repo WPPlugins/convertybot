@@ -334,6 +334,20 @@
                 // Let the browser handle the link with target="_blank"
             });
             
+            // v2.4.5 — "Add to cart" icon on product cards. The products window stops click
+            // propagation (modal-content onclick), so it gets its own delegated handler.
+            const onCartIcon = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                ConvertyBotChat.addToCart($(this));
+            };
+            $(document).on('click', '.cb-add-to-cart', onCartIcon);
+            $('#modal-products-grid').on('click', '.cb-add-to-cart', onCartIcon);
+            // Floating label on hover/focus, attached to <body> so no chat container can clip it.
+            $(document).on('mouseenter focusin', '.cb-add-to-cart', function() { ConvertyBotChat.showCartTip($(this)); });
+            $(document).on('mouseleave focusout', '.cb-add-to-cart', function() { ConvertyBotChat.hideCartTip(); });
+            $('#convertybot-chat-messages, #convertybot-products-modal .modal-body').on('scroll', () => ConvertyBotChat.hideCartTip());
+
             // Handle "More Products" button
             $(document).on('click', '.ai-more-products-btn', function(e) {
                 e.preventDefault();
@@ -829,7 +843,7 @@
                     <div class="ai-product-card-inline">
                         <div class="product-inline-content">
                             <div class="product-inline-header">
-                                ${product.image ? `<img src="${product.image}" alt="${this.escapeHtml(product.name)}" class="product-inline-image" loading="lazy" />` : '<div class="product-inline-image no-image">📦</div>'}
+                                ${this.safeUrl(product.image) !== '#' ? `<img src="${this.escapeHtml(this.safeUrl(product.image))}" alt="${this.escapeHtml(product.name)}" class="product-inline-image" loading="lazy" />` : '<div class="product-inline-image no-image">📦</div>'}
                                 <div class="product-inline-title">
                                     <h5>${this.escapeHtml(product.name)}</h5>
                                 </div>
@@ -838,16 +852,17 @@
                                 ${product.rating ? `
                                     <div class="product-inline-rating">
                                         <span class="stars">${'★'.repeat(Math.round(product.rating))}${'☆'.repeat(5 - Math.round(product.rating))}</span>
-                                        ${product.reviewCount ? `<span class="reviews">(${product.reviewCount} avis)</span>` : '<span class="reviews">(Pas encore d\'avis)</span>'}
+                                        ${product.reviewCount ? `<span class="reviews">(${this.escapeHtml(this.t('reviews', product.reviewCount))})</span>` : `<span class="reviews">(${this.escapeHtml(this.t('noReviews'))})</span>`}
                                     </div>
-                                ` : '<div class="product-inline-rating"><span class="stars">★★★★☆</span><span class="reviews">(Pas encore d\'avis)</span></div>'}
-                                ${product.shortDescription || product.description ? `<p class="product-inline-description">${this.escapeHtml(product.shortDescription || product.description)}</p>` : ''}
+                                ` : `<div class="product-inline-rating"><span class="stars">★★★★☆</span><span class="reviews">(${this.escapeHtml(this.t('noReviews'))})</span></div>`}
+                                ${this.stripTags(product.shortDescription || product.description) ? `<p class="product-inline-description">${this.escapeHtml(this.stripTags(product.shortDescription || product.description))}</p>` : ''}
                             </div>
                             <div class="product-inline-footer">
-                                <div class="product-inline-price">${product.price_html || this.formatPrice(product.price)}</div>
-                                <a href="${product.url || '#'}" class="product-inline-link" target="_blank" rel="noopener noreferrer">
-                                    ${convertyBotConfig.viewProductText || 'Voir le produit'}
+                                <div class="product-inline-price">${product.price_html ? this.sanitizePriceHtml(product.price_html) : this.escapeHtml(this.formatPrice(product.price))}</div>
+                                <a href="${this.escapeHtml(this.safeUrl(product.url))}" class="product-inline-link" target="_blank" rel="noopener noreferrer">
+                                    ${this.escapeHtml(this.t('viewProduct'))}
                                 </a>
+                                ${this.cartButtonHtml(product)}
                             </div>
                         </div>
                     </div>
@@ -862,7 +877,7 @@
                             <svg viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M7 14l5-5 5 5z"/>
                             </svg>
-                            Voir ${products.length - 3} autres produits
+                            ${this.escapeHtml(this.t('moreProducts', products.length - 3))}
                         </button>
                     </div>
                 `;
@@ -872,6 +887,8 @@
             
             // Append products HTML INSIDE the message bubble
             messageBubble.append(productsHtml);
+            messageBubble.find('[data-cb-options]').closest('.ai-product-card-inline').addClass('cb-has-options');
+            this.refreshCartButtons(messageBubble);
 
             // Hide the separate products container
             $('#convertybot-products').hide();
@@ -904,21 +921,22 @@
                 const isHidden = index >= initialDisplayCount;
                 const productHtml = `
                     <div class="modal-product-card ${isHidden ? 'hidden' : ''}" data-product-index="${index}">
-                        ${product.image ? `<img src="${product.image}" alt="${this.escapeHtml(product.name)}" loading="lazy" />` : '<div class="no-image">Pas d\'image</div>'}
+                        ${this.safeUrl(product.image) !== '#' ? `<img src="${this.escapeHtml(this.safeUrl(product.image))}" alt="${this.escapeHtml(product.name)}" loading="lazy" />` : '<div class="no-image">📦</div>'}
                         <div class="product-info">
                             <h5>${this.escapeHtml(product.name)}</h5>
                             ${product.rating ? `
                                 <div class="product-rating">
                                     <span class="stars">${'★'.repeat(Math.round(product.rating))}${'☆'.repeat(5 - Math.round(product.rating))}</span>
-                                    ${product.reviewCount ? `<span class="reviews">(${product.reviewCount} avis)</span>` : '<span class="reviews">(0 avis)</span>'}
+                                    <span class="reviews">(${this.escapeHtml(product.reviewCount ? this.t('reviews', product.reviewCount) : this.t('noReviews'))})</span>
                                 </div>
-                            ` : '<div class="product-rating"><span class="stars">★★★★☆</span> <span class="reviews">(Pas encore d\'avis)</span></div>'}
-                            <div class="price">${product.price_html || this.formatPrice(product.price)}</div>
-                            <div class="product-description">${product.shortDescription || product.description ? this.escapeHtml(product.shortDescription || product.description) : 'Excellent produit recommandé pour vous'}</div>
+                            ` : `<div class="product-rating"><span class="stars">★★★★☆</span> <span class="reviews">(${this.escapeHtml(this.t('noReviews'))})</span></div>`}
+                            <div class="price">${product.price_html ? this.sanitizePriceHtml(product.price_html) : this.escapeHtml(this.formatPrice(product.price))}</div>
+                            ${this.stripTags(product.shortDescription || product.description) ? `<div class="product-description">${this.escapeHtml(this.stripTags(product.shortDescription || product.description))}</div>` : ''}
                             <div class="product-actions">
-                                <a href="${product.url || '#'}" target="_blank" rel="noopener noreferrer" class="btn-view-product-modal">
-                                    ${convertyBotConfig.viewProductText || 'Voir le produit'}
+                                <a href="${this.escapeHtml(this.safeUrl(product.url))}" target="_blank" rel="noopener noreferrer" class="btn-view-product-modal">
+                                    ${this.escapeHtml(this.t('viewProduct'))}
                                 </a>
+                                ${this.cartButtonHtml(product)}
                             </div>
                         </div>
                     </div>
@@ -931,7 +949,7 @@
                 const remainingCount = totalProducts - initialDisplayCount;
                 const showMoreBtn = `
                     <button class="ai-show-more-btn" id="ai-show-more-products">
-                        Afficher plus (${remainingCount} produits)
+                        ${this.escapeHtml(this.t('showMore', remainingCount))}
                     </button>
                 `;
                 grid.after(showMoreBtn);
@@ -942,6 +960,9 @@
                     $(this).remove();
                 });
             }
+
+            grid.find('[data-cb-options]').closest('.modal-product-card').addClass('cb-has-options');
+            this.refreshCartButtons(grid);
 
             // Add class to body to dim chat widget
             $('body').addClass('ai-modal-open');
@@ -1020,10 +1041,195 @@
             document.body.removeChild(textArea);
         },
 
-        // Add to cart functionality
-        addToCart: function(productId) {
-            // This would integrate with WooCommerce cart
-            // You can customize this based on your e-commerce platform
+        // v2.4.5 — translated chat texts (from PHP, English fallbacks). %d is replaced by n.
+        t: function(key, n) {
+            const fallback = {
+                viewProduct: 'View product', addToCart: 'Add to cart', added: 'Added to your cart', viewCart: 'View cart',
+                chooseOptions: 'Choose options →', outOfStock: 'Out of stock', tryAgain: 'Try again',
+                reviews: '%d reviews', noReviews: 'No reviews yet', priceOnRequest: 'Price on request', moreProducts: 'See %d more products', showMore: 'Show more (%d products)'
+            };
+            const i18n = (window.convertyBotConfig && window.convertyBotConfig.i18n) || {};
+            const one = { reviews: 'oneReview', moreProducts: 'oneMoreProduct', showMore: 'showOneMore' };
+            if (n === 1 && one[key]) {
+                const oneFallback = { oneReview: '1 review', oneMoreProduct: 'See 1 more product', showOneMore: 'Show 1 more product' };
+                return i18n[one[key]] || oneFallback[one[key]];
+            }
+            const text = i18n[key] || fallback[key] || key;
+            return n === undefined ? text : text.replace('%d', n);
+        },
+
+        // v2.4.5 — only http(s) links from the backend, anything else becomes '#'.
+        safeUrl: function(url) {
+            if (!url) return '#';
+            try {
+                const u = new URL(String(url), window.location.href);
+                return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
+            } catch (e) {
+                return '#';
+            }
+        },
+
+        // v2.4.5 — WooCommerce price HTML from the backend: keep price markup and text, drop everything else.
+        sanitizePriceHtml: function(html) {
+            const allowed = ['SPAN', 'BDI', 'DEL', 'INS', 'SMALL', 'STRONG', 'B', 'SUP', 'SUB'];
+            const doc = new DOMParser().parseFromString(String(html), 'text/html');
+            const clean = function(node) {
+                let out = '';
+                node.childNodes.forEach(child => {
+                    if (child.nodeType === 3) {
+                        out += ConvertyBotChat.escapeHtml(child.textContent);
+                    } else if (child.nodeType === 1 && allowed.indexOf(child.tagName) !== -1) {
+                        const cls = child.getAttribute('class');
+                        const tag = child.tagName.toLowerCase();
+                        out += `<${tag}${cls ? ` class="${ConvertyBotChat.escapeHtml(cls)}"` : ''}>${clean(child)}</${tag}>`;
+                    } else if (child.nodeType === 1) {
+                        out += clean(child);
+                    }
+                });
+                return out;
+            };
+            return clean(doc.body);
+        },
+
+        // v2.4.5 — product descriptions arrive as HTML from the backend; cards show plain text.
+        stripTags: function(html) {
+            if (!html) return '';
+            const doc = new DOMParser().parseFromString(String(html), 'text/html');
+            return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+        },
+
+        // v2.4.5 — cart icon (simple, in stock), "Choose options" link (variants) or "Out of stock" label.
+        cartButtonHtml: function(product) {
+            if (product.inStock === false) {
+                return `<span class="cb-out-of-stock">${this.escapeHtml(this.t('outOfStock'))}</span>`;
+            }
+            if (Array.isArray(product.variants) && product.variants.length > 0) {
+                return `<a data-cb-options="1" href="${this.escapeHtml(this.safeUrl(product.url))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${this.escapeHtml(this.t('chooseOptions'))}</a>`;
+            }
+            const label = this.escapeHtml(this.t('addToCart'));
+            return `<button type="button" class="cb-add-to-cart" data-product-id="${this.escapeHtml(String(product.id || ''))}" data-product-url="${this.escapeHtml(this.safeUrl(product.url) === '#' ? '' : this.safeUrl(product.url))}" aria-label="${label}" data-tip="${label}">`
+                + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>'
+                + '<span class="cb-plus" aria-hidden="true">+</span></button>';
+        },
+
+        // v2.4.5 — the backend does not say which products have options, so ask the shop once per
+        // set of cards and turn icons into "Choose options" / "Out of stock" before anyone clicks.
+        cartStatusCache: {},
+        refreshCartButtons: function($scope) {
+            const self = this;
+            const buttons = $scope.find('.cb-add-to-cart').toArray().map(el => $(el));
+            const apply = function($btn, st) {
+                if (!st || st.status === 'addable') return;
+                if (st.status === 'needs_options') {
+                    $btn.closest('.ai-product-card-inline, .modal-product-card').addClass('cb-has-options');
+                    $btn.replaceWith(`<a href="${self.escapeHtml(self.safeUrl(st.url || $btn.attr('data-product-url')))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${self.escapeHtml(self.t('chooseOptions'))}</a>`);
+                } else if (st.status === 'out_of_stock') {
+                    $btn.replaceWith(`<span class="cb-out-of-stock">${self.escapeHtml(self.t('outOfStock'))}</span>`);
+                } else if (st.status === 'not_found') {
+                    $btn.remove();
+                }
+            };
+            const key = $btn => String($btn.attr('data-product-id') || '') + '|' + String($btn.attr('data-product-url') || '');
+            const unknown = buttons.filter($btn => !(key($btn) in self.cartStatusCache));
+            buttons.filter($btn => key($btn) in self.cartStatusCache).forEach($btn => apply($btn, self.cartStatusCache[key($btn)]));
+            if (!unknown.length) return;
+            $.ajax({
+                url: convertyBotConfig.ajaxUrl,
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    action: 'convertybot_cart_status',
+                    nonce: convertyBotConfig.nonce,
+                    products: unknown.map($btn => ({ id: String($btn.attr('data-product-id') || ''), url: String($btn.attr('data-product-url') || '') }))
+                }
+            }).done(function(response) {
+                if (!response || !response.success || !Array.isArray(response.data)) return;
+                unknown.forEach(($btn, i) => { self.cartStatusCache[key($btn)] = response.data[i]; apply($btn, response.data[i]); });
+            });
+        },
+
+        // v2.4.5 — floating "Add to cart" label above the icon.
+        showCartTip: function($btn, text) {
+            this.hideCartTip();
+            const el = $btn && $btn[0];
+            if (!el || !document.body.contains(el)) return;
+            if (!text && $btn.hasClass('cb-busy')) return; // no label over the spinner or the tick
+            const tip = document.createElement('div');
+            tip.className = 'cb-tooltip';
+            tip.setAttribute('role', 'tooltip');
+            tip.textContent = text || $btn.attr('data-tip') || this.t('addToCart');
+            document.body.appendChild(tip);
+            const r = el.getBoundingClientRect();
+            const w = tip.offsetWidth, h = tip.offsetHeight;
+            const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+            const top = r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8;
+            tip.style.left = left + 'px';
+            tip.style.top = top + 'px';
+        },
+        hideCartTip: function() {
+            document.querySelectorAll('.cb-tooltip').forEach(t => t.remove());
+        },
+
+        // v2.4.5 — adds the product to the WooCommerce cart without leaving the chat.
+        addToCart: function($btn) {
+            // A busy flag, not the disabled attribute: themes often fade disabled buttons.
+            if (!$btn || !$btn.length || $btn.hasClass('cb-busy')) return;
+            const self = this;
+            const original = $btn.html();
+            const card = $btn.closest('.ai-product-card-inline, .modal-product-card');
+            const restore = function(tip) {
+                $btn.removeClass('cb-loading cb-busy').removeAttr('aria-busy').html(original);
+                if (tip) {
+                    self.showCartTip($btn, tip);
+                    setTimeout(() => self.hideCartTip(), 2500);
+                }
+            };
+            this.hideCartTip();
+            $btn.addClass('cb-loading cb-busy').attr('aria-busy', 'true').html('<span class="cb-spinner" aria-hidden="true"></span>');
+            $.ajax({
+                url: convertyBotConfig.ajaxUrl,
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    action: 'convertybot_add_to_cart',
+                    nonce: convertyBotConfig.nonce,
+                    product_id: String($btn.attr('data-product-id') || ''),
+                    product_url: String($btn.attr('data-product-url') || '')
+                }
+            }).done(function(response) {
+                const data = (response && response.data) || {};
+                if (response && response.success && data.status === 'added') {
+                    // Empty jQuery as the button: themes/mini-carts refresh, but WooCommerce does not
+                    // insert its own "View cart" button next to our icon (we show our own note).
+                    // Apply the fragments ourselves: WooCommerce's listeners are only there when its
+                    // AJAX add-to-cart script is enabled on the shop.
+                    $.each(data.fragments || {}, function(selector, html) { $(selector).replaceWith(html); });
+                    $(document.body).trigger('added_to_cart', [data.fragments || {}, data.cart_hash || '', $()]);
+                    $btn.removeClass('cb-loading').addClass('cb-added').html('✓');
+                    card.find('.cb-added-note').remove();
+                    card.append(`<div class="cb-added-note" role="status">✓ ${self.escapeHtml(self.t('added'))} · <a href="${self.escapeHtml(data.cart_url || '#')}">${self.escapeHtml(self.t('viewCart'))}</a></div>`);
+                    self.trackEvent('chat_add_to_cart', { product_id: String($btn.attr('data-product-id') || '') });
+                    setTimeout(() => { $btn.removeClass('cb-added'); restore(); }, 3000);
+                } else if (data.status === 'needs_options' && data.url) {
+                    self.hideCartTip();
+                    card.addClass('cb-has-options');
+                    $btn.replaceWith(`<a href="${self.escapeHtml(self.safeUrl(data.url))}" class="cb-choose-options" target="_blank" rel="noopener noreferrer">${self.escapeHtml(self.t('chooseOptions'))}</a>`);
+                } else if (data.status === 'out_of_stock') {
+                    self.hideCartTip();
+                    $btn.replaceWith(`<span class="cb-out-of-stock">${self.escapeHtml(self.t('outOfStock'))}</span>`);
+                } else {
+                    // WooCommerce's or another plugin's reason (e.g. "Engraving required"), else "Try again":
+                    // on the icon for a moment, and as a line under the product so it is not missed.
+                    const reason = data.message ? String(data.message) : self.t('tryAgain');
+                    restore(reason);
+                    card.find('.cb-added-note').remove();
+                    card.append(`<div class="cb-added-note cb-error-note" role="alert">${self.escapeHtml(reason)}</div>`);
+                }
+            }).fail(function() {
+                restore(self.t('tryAgain'));
+                card.find('.cb-added-note').remove();
+                card.append(`<div class="cb-added-note cb-error-note" role="alert">${self.escapeHtml(self.t('tryAgain'))}</div>`);
+            });
         },
         
         // Show typing indicator
@@ -1108,7 +1314,7 @@
                 '"': '&quot;',
                 "'": '&#039;'
             };
-            return text.replace(/[&<>"']/g, m => map[m]);
+            return String(text === undefined || text === null ? '' : text).replace(/[&<>"']/g, m => map[m]);
         },
 
         // Format price with currency symbol (fix EUR120 -> 120,00 €)
@@ -1128,7 +1334,14 @@
             // Parse the number
             const price = parseFloat(numericPrice);
             if (isNaN(price)) {
-                return priceData || 'Prix sur demande';
+                return priceData || this.t('priceOnRequest');
+            }
+
+            // v2.4.5 — format in the shop's language and currency (en-US: €29.00, fr-FR: 29,00 €).
+            if (window.Intl && convertyBotConfig.currency) {
+                try {
+                    return new Intl.NumberFormat(convertyBotConfig.locale || undefined, { style: 'currency', currency: convertyBotConfig.currency }).format(price);
+                } catch (e) { /* unknown locale or currency: fall back below */ }
             }
 
             // Format with locale (French style: 120,00 €)

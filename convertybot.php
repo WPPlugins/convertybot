@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ConvertyBot
  * Description: An intelligent AI-powered sales assistant for WooCommerce that helps visitors discover products, provides personalized recommendations, and generates dynamic discount codes to boost sales.
- * Version: 2.4.4
+ * Version: 2.4.5
  * Author: ConvertyBot, 2wstechnologies Team
  * Author URI: https://convertybot.com
  * License: GPL v2 or later
@@ -41,7 +41,7 @@ function convertybot_php_version_notice() {
 }
 
 // Define plugin constants
-define('CONVERTYBOT_VERSION', '2.4.4');
+define('CONVERTYBOT_VERSION', '2.4.5');
 define('CONVERTYBOT_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CONVERTYBOT_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CONVERTYBOT_PLUGIN_FILE', __FILE__);
@@ -88,6 +88,17 @@ class ConvertyBotChatbot {
         register_uninstall_hook(__FILE__, array('ConvertyBotChatbot', 'uninstall'));
         
         add_action('plugins_loaded', array($this, 'init'));
+        // v2.4.5 — bundled translations (French storefront chat texts).
+        add_action('init', array($this, 'load_textdomain'));
+    }
+
+    /**
+     * Loads translations from the plugin's languages folder.
+     */
+    public function load_textdomain() {
+        // fr_CA, fr_BE, fr_CH… use the bundled fr_FR file.
+        add_filter('plugin_locale', array('ConvertyBot_I18n', 'filter_plugin_locale'), 10, 2);
+        load_plugin_textdomain('convertybot', false, dirname(plugin_basename(__FILE__)) . '/languages');
     }
     
     /**
@@ -97,6 +108,8 @@ class ConvertyBotChatbot {
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-database.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-admin.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-frontend.php';
+        require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-chat-cart.php';
+        require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-i18n.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-api.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-analytics.php';
         require_once CONVERTYBOT_PLUGIN_PATH . 'includes/class-coupon-manager.php';

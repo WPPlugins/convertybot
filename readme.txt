@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.7
 Requires PHP: 7.2
-Stable tag: 2.4.4
+Stable tag: 2.4.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -256,6 +256,20 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 
 == Changelog ==
 
+= 2.4.5 — Add to cart from the chat =
+
+* NEW: "Add to cart" icon on the product cards the assistant recommends, in the chat and in the "All recommended products" window. Visitors add a product without leaving the conversation; a label appears on hover, the shop's header cart and mini-cart update, and a "✓ Added to your cart · View cart" line confirms it.
+* NEW: Products with options (size, colour…) show "Choose options →" and open the product page; out-of-stock products show an "Out of stock" label. The shop is checked once per answer, so the right button is shown before any click.
+* NEW: Adds from the chat go through WooCommerce's usual add-to-cart checks (required add-on fields, min/max rules…) and show the shop's message when an add is refused. They are counted as "Added to Cart" in ConvertyBot analytics and fire `woocommerce_ajax_added_to_cart` for tracking plugins.
+* FIXED: Product descriptions in chat cards could show raw HTML tags such as `<p>`.
+* FIXED: Chat card texts and prices were always in French. They now follow the shop language: English by default, French for every French locale (fr_FR, fr_CA, fr_BE, fr_CH…). Shops in other languages now see English cards instead of French.
+* SECURITY: Product links, images and prices received from the ConvertyBot service are escaped and only http(s) links are kept in the chat cards.
+* FIXED: The big numbers on the admin stat cards (coupons, analytics) were clipped at the top.
+
+= 2.4.4 — Clean uninstall notice =
+
+* NEW: Deactivating the plugin tells the ConvertyBot backend, so the shop is marked as uninstalled and the operator is alerted. Best effort with a short timeout: deactivation is never blocked.
+
 = 2.4.3 — Chat persistence definitive fix + production cleanup =
 
 * FIXED: Chat history loss on the first refresh after a cold-start conversation. The widget now adopts the survival-cookie sessionId BEFORE attempting localStorage recovery, so even when localStorage is missing or corrupt the chat session id stays canonical and the conversation is rehydrated from the backend on init.
@@ -422,6 +436,9 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 For the full history from 1.0.10 onwards, see [convertybot.com/changelog](https://convertybot.com/changelog).
 
 == Upgrade Notice ==
+
+= 2.4.5 =
+Visitors can now add recommended products to their cart straight from the chat. Chat cards now follow the shop language: shops that are neither English nor French will see English cards instead of French. Also fixes raw HTML in product cards and clipped admin numbers.
 
 = 2.3.3 =
 Major release. Custom branding (avatar + header logo), brand-new Developer tab with public API + endpoint reference, redesigned integrations page, full subscription enforcement on the storefront (widget hides on inactive plans), and dozens of save-handler bug fixes. One-time auto-repair runs on first admin page load to restore any options that were accidentally wiped by the legacy save handler. Strongly recommended for all stores.

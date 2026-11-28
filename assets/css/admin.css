@@ -174,6 +174,10 @@
     margin: 0 0 5px 0;
     font-size: 32px;
     font-weight: 800;
+    /* v2.4.5 — taller line box: with background-clip:text the top of the 32px digits was cut off. */
+    line-height: 1.25;
+    padding-top: 0.08em;
+    overflow: visible;
     background: var(--convertybot-primary-gradient);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;

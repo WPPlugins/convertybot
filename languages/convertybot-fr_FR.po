@@ -1,0 +1,63 @@
+# French translation of the ConvertyBot storefront chat texts (since 2.4.5).
+msgid ""
+msgstr ""
+"Project-Id-Version: ConvertyBot 2.4.5\n"
+"Language: fr_FR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "View product"
+msgstr "Voir le produit"
+
+msgid "Add to cart"
+msgstr "Ajouter au panier"
+
+msgid "Added to your cart"
+msgstr "Ajouté à votre panier"
+
+msgid "View cart"
+msgstr "Voir le panier"
+
+msgid "Choose options →"
+msgstr "Choisir les options →"
+
+msgid "Out of stock"
+msgstr "Rupture de stock"
+
+msgid "Try again"
+msgstr "Réessayez"
+
+msgid "%d reviews"
+msgstr "%d avis"
+
+msgid "No reviews yet"
+msgstr "Pas encore d'avis"
+
+msgid "See %d more products"
+msgstr "Voir %d autres produits"
+
+msgid "Show more (%d products)"
+msgstr "Afficher plus (%d produits)"
+
+msgid "1 review"
+msgstr "1 avis"
+
+msgid "See 1 more product"
+msgstr "Voir 1 autre produit"
+
+msgid "Show 1 more product"
+msgstr "Afficher 1 autre produit"
+
+msgid "All recommended products"
+msgstr "Tous les produits recommandés"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Price on request"
+msgstr "Prix sur demande"
+
+msgid "This product could not be added to your cart."
+msgstr "Ce produit n'a pas pu être ajouté à votre panier."
