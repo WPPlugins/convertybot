@@ -5,7 +5,7 @@ Donate link: https://convertybot.com/
 Requires at least: 5.0
 Tested up to: 6.7
 Requires PHP: 7.2
-Stable tag: 2.4.6
+Stable tag: 2.4.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -256,6 +256,11 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 
 == Changelog ==
 
+= 2.4.7 =
+
+* FIXED: Product changes (price, stock, description, new or approved reviews) now reach the assistant as soon as the product is saved. Before, only the full catalogue sync updated them, so the chat could quote an old price until then.
+* FIXED: Products you delete, move to the bin or unpublish (draft, pending, private) are removed from the assistant, so it no longer recommends them. Re-published products come back automatically.
+
 = 2.4.6 =
 
 * FIXED: On some themes the "Add to cart" icon dropped onto its own line under the price. The icon is now smaller and always stays next to "View product"; if the card is too narrow, both move together under the price.
@@ -441,6 +446,9 @@ Yes — a fully interactive demo lives at [convertybot.com/demo](https://convert
 For the full history from 1.0.10 onwards, see [convertybot.com/changelog](https://convertybot.com/changelog).
 
 == Upgrade Notice ==
+
+= 2.4.7 =
+Product changes now reach the assistant immediately, and deleted or unpublished products are no longer recommended.
 
 = 2.4.6 =
 Layout fix: the "Add to cart" icon in chat product cards stays next to "View product" on every theme, and products with options show their real price instead of 0.

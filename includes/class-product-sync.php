@@ -33,6 +33,8 @@ class ConvertyBot_Product_Sync {
         add_action('woocommerce_new_product', array($this, 'sync_product'), 10, 1);
         add_action('woocommerce_update_product', array($this, 'sync_product'), 10, 1);
         add_action('before_delete_post', array($this, 'delete_product_from_ai'), 10, 1);
+        // v2.4.7 — trashed / unpublished products leave the assistant's catalogue, re-published ones come back.
+        add_action('transition_post_status', array($this, 'handle_product_status_transition'), 10, 3);
 
         // ✅ Hook into stock change events (not always triggered by woocommerce_update_product)
         add_action('woocommerce_product_set_stock', array($this, 'sync_product_stock'), 10, 1);
@@ -159,16 +161,60 @@ class ConvertyBot_Product_Sync {
      */
     public function sync_product($product_id) {
         $product = wc_get_product($product_id);
-        
+
         if (!$product) {
             return false;
         }
-        
-        $product_data = $this->get_product_data($product);
-        
-        return $this->send_to_ai_backend('sync_product', $product_data);
+        if ($product->is_type('variation')) {
+            $product = wc_get_product($product->get_parent_id());
+            if (!$product) {
+                return false;
+            }
+        }
+        // v2.4.7 — the backend stores every imported product as published: a product that is not published
+        // (draft, pending, private, trash) is removed from the assistant's catalogue instead.
+        if ('publish' !== $product->get_status()) {
+            return $this->send_to_ai_backend('delete_product', array('product_id' => $product->get_id()));
+        }
+
+        // v2.4.7 — sent through /products/import, the endpoint the full sync uses. The backend has no
+        // /products/sync_product route (it always answered 404), so edits never reached the assistant.
+        return $this->send_to_ai_backend('import', $this->import_payload(array($this->get_product_data($product))));
+    }
+
+    /**
+     * Body of a /products/import call: the products, compressed, and the shop id (v2.4.7).
+     *
+     * @param array $products Product data arrays from get_product_data().
+     * @return array
+     */
+    private function import_payload($products) {
+        return array(
+            'products' => base64_encode(gzcompress(wp_json_encode($products), 9)),
+            'compressed' => true,
+            'shopId' => $this->get_site_id()
+        );
     }
     
+    /**
+     * v2.4.7 — keeps the assistant's catalogue in step with publishing: a product that leaves "publish"
+     * (bin, draft, pending, private) is removed, one that becomes published is sent.
+     *
+     * @param string  $new_status New post status.
+     * @param string  $old_status Old post status.
+     * @param WP_Post $post       Post.
+     */
+    public function handle_product_status_transition($new_status, $old_status, $post) {
+        if (!$post || 'product' !== $post->post_type || $new_status === $old_status) {
+            return;
+        }
+        if ('publish' === $old_status) {
+            $this->send_to_ai_backend('delete_product', array('product_id' => (int) $post->ID));
+        } elseif ('publish' === $new_status) {
+            $this->sync_product((int) $post->ID);
+        }
+    }
+
     /**
      * Delete product from AI backend
      */
@@ -201,17 +247,9 @@ class ConvertyBot_Product_Sync {
             return;
         }
         
-        $review_data = array(
-            'product_id' => $product_id,
-            'review_id' => $comment_id,
-            'author' => $comment->comment_author,
-            'content' => $comment->comment_content,
-            'rating' => get_comment_meta($comment_id, 'rating', true) ?: 0,
-            'date' => $comment->comment_date,
-            'approved' => true
-        );
-        
-        $this->send_to_ai_backend('sync_review', $review_data);
+        // v2.4.7 — the product data carries its approved reviews, so re-send the product
+        // (the backend has no /products/sync_review route).
+        $this->sync_product($product_id);
     }
     
     /**
@@ -224,12 +262,9 @@ class ConvertyBot_Product_Sync {
             return;
         }
         
-        $review_data = array(
-            'review_id' => $comment_id,
-            'status' => $status
-        );
-        
-        $this->send_to_ai_backend('update_review_status', $review_data);
+        // v2.4.7 — re-send the product with its current approved reviews
+        // (the backend has no /products/update_review_status route).
+        $this->sync_product((int) $comment->comment_post_ID);
     }
     
     /**
